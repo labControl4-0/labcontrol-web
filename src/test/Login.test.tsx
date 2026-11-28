@@ -13,6 +13,7 @@ describe("LoginPage", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it("renders labeled email and password fields", () => {
@@ -36,7 +37,7 @@ describe("LoginPage", () => {
   });
 
   it("shows an inline error when the credentials are rejected", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false }) as Response));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Email ou senha inválidos.", { status: 401 })));
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<LoginPage />, { wrapper: MemoryRouter });
 
@@ -50,7 +51,13 @@ describe("LoginPage", () => {
   it("does not log the login response", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => ({ token: "synthetic-token" }) }) as Response),
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ id: "1", name: "Example User", email: "user@example.com", token: "synthetic-token" }),
+            { status: 200 },
+          ),
+      ),
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});

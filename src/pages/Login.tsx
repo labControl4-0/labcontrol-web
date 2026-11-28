@@ -1,16 +1,21 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import FormError from "@/components/auth/FormError";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { authInputClassName } from "@/components/auth/authStyles";
+import { afterSignInPath } from "@/components/auth/authRedirect";
+import { ApiError } from "@/services/apiError";
+import { login } from "@/services/authService";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,34 +25,13 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/Auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "*/*",
-        },
-        body: JSON.stringify({
-          email,
-          password,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Invalid credentials");
-      }
-
-      const data = await response.json();
-
-      localStorage.setItem("token", data.token);
-
+      await login(email, password);
       toast.success("Login successful!");
-
-
-      window.location.href = "/plants";
-
+      navigate(afterSignInPath(location.state), { replace: true });
     } catch (error) {
-      console.error(error);
-      setError("Invalid email or password. Check your details and try again.");
+      // 400/401 are wrong or missing credentials; anything else (network, timeout, server) says why
+      const credentialsRejected = !(error instanceof ApiError) || error.status === 400 || error.status === 401;
+      setError(credentialsRejected ? "Invalid email or password. Check your details and try again." : error.message);
     } finally {
       setLoading(false);
     }
