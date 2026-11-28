@@ -1,19 +1,6 @@
 import { PlantVersion } from '../interfaces/PlantVersion';
+import { api } from './apiClient';
 
-const API_BASE_URL = '';
-
-export const getPlantVersions = async (plantId: string): Promise<PlantVersion[]> => {
-  const token = localStorage.getItem('token');
-
-  const response = await fetch(`${API_BASE_URL}/api/plants/${plantId}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch plant versions');
-  }
-
-  return response.json();
-};
+// The API has no versions endpoint yet (see WEB-04): this keeps the current call to /plants/{id}
+export const getPlantVersions = (plantId: string): Promise<PlantVersion[]> =>
+  api.get<PlantVersion[]>(`/plants/${plantId}`);
