@@ -46,7 +46,7 @@ describe("RegisterPage", () => {
   });
 
   it("shows an inline error when sign-up is rejected", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false }) as Response));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Email já cadastrado.", { status: 400 })));
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<RegisterPage />, { wrapper: MemoryRouter });
 
@@ -60,7 +60,7 @@ describe("RegisterPage", () => {
   it("does not log the response or store a token after sign-up", async () => {
     const fetchMock = vi.fn(
       async () =>
-        ({ ok: true, json: async () => ({ id: "1", name: "Example User", email: "user@example.com" }) }) as Response,
+        new Response(JSON.stringify({ id: "1", name: "Example User", email: "user@example.com" }), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "error").mockImplementation(() => {});

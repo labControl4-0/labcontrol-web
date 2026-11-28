@@ -8,6 +8,7 @@ import {
 import { Plant } from "../interfaces/Plant";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import UserMenu from "@/components/auth/UserMenu";
 
 const PlantsPage: React.FC = () => {
   const [plants, setPlants] = useState<Plant[]>([]);
@@ -187,6 +188,7 @@ const PlantsPage: React.FC = () => {
             </p>
           </div>
 
+          <div className="flex items-center gap-4">
           <button
             onClick={openCreateModal}
             className="
@@ -203,6 +205,9 @@ const PlantsPage: React.FC = () => {
             <span className="material-symbols-outlined">add</span>
             New Plant
           </button>
+
+          <UserMenu className="h-10 w-10 border border-white/10 bg-white/5 text-sm text-gray-200 hover:text-white" />
+          </div>
         </div>
 
         {/* Loading */}
