@@ -1,465 +1,626 @@
-import { useRef, useState, useCallback, useEffect } from 'react';
-import { Point, Sector, Machine, Tool, SectorType } from '@/types/editor';
-import SectorModal from './SectorModal';
-import { Cpu, Pencil, Palette, Trash2 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Cpu, Maximize, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Point, Sector, Machine, Tool, Selection } from '@/types/editor';
+import { GRID_SIZE, MACHINE_SIZE, boundingBox, centroid, snapToGrid } from '@/lib/geometry';
+import { MACHINE_STATUS_FILL, MACHINE_STATUS_LABEL } from '@/lib/machineStatus';
+import type { ScreenRect } from './SectorModal';
 
 interface CanvasProps {
   tool: Tool;
   gridEnabled: boolean;
   sectors: Sector[];
   machines: Machine[];
-  onSectorsChange: (sectors: Sector[]) => void;
-  onMachinesChange: (machines: Machine[]) => void;
-  onPushHistory: () => void;
-  onElementRightClick: (element: Sector | Machine) => void;
+  selection: Selection | null;
+  // Corners of the sector being drawn
+  drawingPoints: Point[];
+  // Closed outline waiting for its name, and spot waiting for the machine form: both stay visible
+  draftSector: Point[] | null;
+  draftMachine: Point | null;
+  unsavedMachineIds: string[];
+  // Hides the floating toolbar while a form is open
+  interactionLocked: boolean;
+  onSelect: (selection: Selection | null) => void;
+  onAddPoint: (point: Point) => void;
+  // anchor = screen box of the outline; the name form opens beside it
+  onClosePolygon: (anchor: ScreenRect) => void;
+  onPlaceMachine: (point: Point) => void;
+  onMoveMachine: (id: string, position: Point) => void;
+  onEdit: (selection: Selection, anchor: ScreenRect) => void;
+  onDelete: (selection: Selection) => void;
 }
 
-const GRID_SIZE = 20;
-const SNAP_THRESHOLD = 10;
-const CLOSE_THRESHOLD = 15;
+interface View {
+  zoom: number;
+  pan: Point;
+}
+
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 4;
+const CLOSE_THRESHOLD = 15; // screen pixels around the first corner that close the outline
+const CLICK_TOLERANCE = 4; // pointer travel below this is a click, above it a pan or drag
+const HALF = MACHINE_SIZE / 2;
+
+// Screen area not covered by the top bar, left toolbar, right panel and bottom controls
+const visibleArea = () => ({
+  left: 84,
+  top: 64,
+  right: Math.max(window.innerWidth - 292, 300),
+  bottom: Math.max(window.innerHeight - 64, 200),
+});
+
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+const fitView = (sectors: Sector[], machines: Machine[], maxZoom: number): View | null => {
+  const points = [
+    ...sectors.flatMap((s) => s.points),
+    ...machines.flatMap((m) => [
+      { x: m.position.x - HALF, y: m.position.y - HALF },
+      { x: m.position.x + HALF, y: m.position.y + HALF },
+    ]),
+  ];
+  if (points.length === 0) return null;
+  const box = boundingBox(points);
+  const area = visibleArea();
+  const padding = 32;
+  const availW = area.right - area.left - padding * 2;
+  const availH = area.bottom - area.top - padding * 2;
+  const zoom = clampZoom(Math.min(maxZoom, availW / Math.max(box.width, 1), availH / Math.max(box.height, 1)));
+  return {
+    zoom,
+    pan: {
+      x: (area.left + area.right) / 2 - (box.minX + box.width / 2) * zoom,
+      y: (area.top + area.bottom) / 2 - (box.minY + box.height / 2) * zoom,
+    },
+  };
+};
+
+type Gesture =
+  | { kind: 'pan'; startScreen: Point; startPan: Point; moved: boolean; pendingSelect: Selection | null; button: number }
+  | { kind: 'drag'; id: string; startCanvas: Point; origin: Point; current: Point; moved: boolean };
 
 const Canvas = ({
   tool,
   gridEnabled,
   sectors,
   machines,
-  onSectorsChange,
-  onMachinesChange,
-  onPushHistory,
-  onElementRightClick,
+  selection,
+  drawingPoints,
+  draftSector,
+  draftMachine,
+  unsavedMachineIds,
+  interactionLocked,
+  onSelect,
+  onAddPoint,
+  onClosePolygon,
+  onPlaceMachine,
+  onMoveMachine,
+  onEdit,
+  onDelete,
 }: CanvasProps) => {
-  const { plantId, versionId } = useParams<{ plantId: string; versionId: string }>();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [isPanning, setIsPanning] = useState(false);
-  const [panStart, setPanStart] = useState<Point>({ x: 0, y: 0 });
-  const [drawingPoints, setDrawingPoints] = useState<Point[]>([]);
-  const [mousePos, setMousePos] = useState<Point>({ x: 0, y: 0 });
-  const [sectorModal, setSectorModal] = useState<{ points: Point[]; screenPos: Point } | null>(null);
-  const [hoveredSector, setHoveredSector] = useState<string | null>(null);
-  const [selectedSector, setSelectedSector] = useState<string | null>(null);
-  const [uiFaded, setUiFaded] = useState(false);
+  const [view, setView] = useState<View>({ zoom: 1, pan: { x: 0, y: 0 } });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [mousePos, setMousePos] = useState<Point | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [windowSize, setWindowSize] = useState({ w: window.innerWidth, h: window.innerHeight });
 
-  const isPointInMachine = (point: Point, machine: Machine): boolean => {
-    const machineSize = 20; // Assuming a fixed size for machines for now
-    return (
-      point.x >= machine.position.x &&
-      point.x <= machine.position.x + machineSize &&
-      point.y >= machine.position.y &&
-      point.y <= machine.position.y + machineSize
-    );
-  };
+  const { zoom, pan } = view;
 
-  const isPointInPolygon = (point: Point, polygon: Point[]): boolean => {
-    let isInside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const xi = polygon[i].x, yi = polygon[i].y;
-      const xj = polygon[j].x, yj = polygon[j].y;
-      const intersect = ((yi > point.y) !== (yj > point.y))
-          && (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
-      if (intersect) isInside = !isInside;
-    }
-    return isInside;
-  };
-
-  const screenToCanvas = useCallback(
-    (sx: number, sy: number): Point => {
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return { x: sx, y: sy };
-      return {
-        x: (sx - rect.left - pan.x) / zoom,
-        y: (sy - rect.top - pan.y) / zoom,
-      };
-    },
-    [pan, zoom]
-  );
-
-  const canvasToScreen = useCallback(
-    (cx: number, cy: number): Point => {
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return { x: cx, y: cy };
-      return {
-        x: cx * zoom + pan.x + rect.left,
-        y: cy * zoom + pan.y + rect.top,
-      };
-    },
-    [pan, zoom]
-  );
-
-  const snapToGrid = useCallback(
-    (p: Point): Point => {
-      if (!gridEnabled) return p;
-      return {
-        x: Math.round(p.x / GRID_SIZE) * GRID_SIZE,
-        y: Math.round(p.y / GRID_SIZE) * GRID_SIZE,
-      };
-    },
-    [gridEnabled]
-  );
-
-  const handleContextMenu = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const pos = screenToCanvas(e.clientX, e.clientY);
-
-    const clickedMachine = machines.find(m => isPointInMachine(pos, m));
-    if (clickedMachine) {
-      onElementRightClick(clickedMachine);
-      return;
-    }
-
-    const clickedSector = sectors.find(s => isPointInPolygon(pos, s.points));
-    if (clickedSector) {
-      onElementRightClick(clickedSector);
-    }
-  }, [screenToCanvas, machines, sectors, onElementRightClick]);
-
-  const handleWheel = useCallback(
-    (e: React.WheelEvent) => {
-      e.preventDefault();
-      const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      const newZoom = Math.max(0.1, Math.min(5, zoom * delta));
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      setPan({
-        x: mx - (mx - pan.x) * (newZoom / zoom),
-        y: my - (my - pan.y) * (newZoom / zoom),
-      });
-      setZoom(newZoom);
-    },
-    [zoom, pan]
-  );
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.button === 1 || (e.button === 0 && tool === 'select' && !hoveredSector)) {
-        setIsPanning(true);
-        setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
-        return;
-      }
-      if (tool === 'select' && hoveredSector) {
-        setSelectedSector(hoveredSector);
-        return;
-      }
-    },
-    [tool, pan, hoveredSector]
-  );
-
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      if (isPanning) {
-        setPan({ x: e.clientX - panStart.x, y: e.clientY - panStart.y });
-        return;
-      }
-      const canvasP = screenToCanvas(e.clientX, e.clientY);
-      setMousePos(snapToGrid(canvasP));
-    },
-    [isPanning, panStart, screenToCanvas, snapToGrid]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    setIsPanning(false);
+  const screenToCanvas = useCallback((sx: number, sy: number): Point => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    const { zoom: z, pan: p } = viewRef.current;
+    return { x: (sx - (rect?.left ?? 0) - p.x) / z, y: (sy - (rect?.top ?? 0) - p.y) / z };
   }, []);
 
-  const handleClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (tool !== 'draw' && tool !== 'sector') return;
-      const canvasP = snapToGrid(screenToCanvas(e.clientX, e.clientY));
+  const canvasToScreen = useCallback((cx: number, cy: number): Point => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    const { zoom: z, pan: p } = viewRef.current;
+    return { x: cx * z + p.x + (rect?.left ?? 0), y: cy * z + p.y + (rect?.top ?? 0) };
+  }, []);
 
-      if (drawingPoints.length > 2) {
-        const first = drawingPoints[0];
-        const dist = Math.sqrt((canvasP.x - first.x) ** 2 + (canvasP.y - first.y) ** 2);
-        if (dist < CLOSE_THRESHOLD) {
-          const center = getCentroid(drawingPoints);
-          const screenCenter = canvasToScreen(center.x, center.y);
-          setUiFaded(true);
-          setSectorModal({ points: [...drawingPoints], screenPos: screenCenter });
-          setDrawingPoints([]);
-          return;
-        }
-      }
-
-      setDrawingPoints((prev) => [...prev, canvasP]);
-    },
-    [tool, drawingPoints, snapToGrid, screenToCanvas, canvasToScreen]
-  );
-
-  const handleCanvasClick = useCallback(
-    async (e: React.MouseEvent) => {
-      if (tool === 'machine') {
-        const canvasP = snapToGrid(screenToCanvas(e.clientX, e.clientY));
-        onPushHistory();
-        // Create a temporary machine locally and let the parent handle the
-        // actual persistence when the user confirms in the MachineModal.
-        const tempMachine: Machine = {
-          id: `machine-${Date.now()}`,
-          name: `Machine ${machines.length + 1}`,
-          position: { x: canvasP.x, y: canvasP.y },
-          status: 'active',
-        };
-
-        onMachinesChange([...machines, tempMachine]);
-        return;
-      }
-      handleClick(e);
-    },
-    [tool, handleClick, snapToGrid, screenToCanvas, machines, onMachinesChange, onPushHistory, plantId]
-  );
-
-  const handleSectorConfirm = useCallback(
-    (name: string, color: string, type: SectorType) => {
-      if (!sectorModal) return;
-      onPushHistory();
-      const newSector: Sector = {
-  id: `sector-${Date.now()}`,
-  plantId: plantId ?? '',
-  name,
-  color,
-  type,
-  points: sectorModal.points,
+  const zoomAt = useCallback((factor: number, screenX: number, screenY: number) => {
+    setView((v) => {
+      const zoomNext = clampZoom(v.zoom * factor);
+      if (zoomNext === v.zoom) return v;
+      const rect = svgRef.current?.getBoundingClientRect();
+      const mx = screenX - (rect?.left ?? 0);
+      const my = screenY - (rect?.top ?? 0);
+      return {
+        zoom: zoomNext,
+        pan: { x: mx - (mx - v.pan.x) * (zoomNext / v.zoom), y: my - (my - v.pan.y) * (zoomNext / v.zoom) },
       };
-      onSectorsChange([...sectors, newSector]);
-      setSectorModal(null);
-      setUiFaded(false);
+    });
+  }, []);
+
+  const zoomAtCenter = (factor: number) => {
+    const area = visibleArea();
+    zoomAt(factor, (area.left + area.right) / 2, (area.top + area.bottom) / 2);
+  };
+
+  const fitToContent = useCallback(
+    (maxZoom: number) => {
+      const next = fitView(sectors, machines, maxZoom);
+      if (next) setView(next);
+      else setView({ zoom: 1, pan: { x: 0, y: 0 } });
     },
-    [sectorModal, sectors, onSectorsChange, onPushHistory]
+    [sectors, machines],
   );
 
-  const handleDeleteSector = useCallback(
-    (id: string) => {
-      onPushHistory();
-      onSectorsChange(sectors.filter((s) => s.id !== id));
-      setSelectedSector(null);
-    },
-    [sectors, onSectorsChange, onPushHistory]
-  );
-
-  const handleEscape = useCallback(() => {
-    setDrawingPoints([]);
-    setSelectedSector(null);
-    if (sectorModal) {
-      setSectorModal(null);
-      setUiFaded(false);
-    }
-  }, [sectorModal]);
+  // Start with the whole plan in view (never enlarged past 100%), so nothing hides under the toolbars
+  const fittedOnce = useRef(false);
+  useLayoutEffect(() => {
+    if (fittedOnce.current) return;
+    fittedOnce.current = true;
+    const next = fitView(sectors, machines, 1);
+    if (next) setView(next);
+  }, [sectors, machines]);
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleEscape();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [handleEscape]);
+    const onResize = () => setWindowSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
-  const getCentroid = (pts: Point[]): Point => {
-    const x = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-    const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    return { x, y };
+  // React registers wheel listeners as passive, so preventDefault there cannot stop the browser
+  // from zooming the whole page (Ctrl+wheel, touchpad pinch). A native non-passive listener can.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const delta = Math.max(-200, Math.min(200, e.deltaY * lines));
+      // Pinch arrives as ctrl+wheel with small deltas; a mouse notch is ~100
+      const intensity = e.ctrlKey ? 0.01 : 0.0015;
+      zoomAt(Math.exp(-delta * intensity), e.clientX, e.clientY);
+    };
+    const blockGesture = (e: Event) => e.preventDefault(); // Safari pinch
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    svg.addEventListener('gesturestart', blockGesture);
+    svg.addEventListener('gesturechange', blockGesture);
+    return () => {
+      svg.removeEventListener('wheel', onWheel);
+      svg.removeEventListener('gesturestart', blockGesture);
+      svg.removeEventListener('gesturechange', blockGesture);
+    };
+  }, [zoomAt]);
+
+  const targetOf = (el: EventTarget | null): Selection | null => {
+    if (!(el instanceof Element)) return null;
+    const machineEl = el.closest('[data-machine-id]');
+    if (machineEl) return { type: 'machine', id: machineEl.getAttribute('data-machine-id') ?? '' };
+    const sectorEl = el.closest('[data-sector-id]');
+    if (sectorEl) return { type: 'sector', id: sectorEl.getAttribute('data-sector-id') ?? '' };
+    return null;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    svgRef.current?.setPointerCapture?.(e.pointerId);
+    const target = targetOf(e.target);
+    if (e.button === 0 && tool === 'select' && target?.type === 'machine') {
+      const machine = machines.find((m) => m.id === target.id);
+      if (!machine) return;
+      onSelect(target);
+      setGesture({
+        kind: 'drag',
+        id: machine.id,
+        startCanvas: screenToCanvas(e.clientX, e.clientY),
+        origin: machine.position,
+        current: machine.position,
+        moved: false,
+      });
+      return;
+    }
+    setGesture({
+      kind: 'pan',
+      startScreen: { x: e.clientX, y: e.clientY },
+      startPan: viewRef.current.pan,
+      moved: false,
+      pendingSelect: tool === 'select' ? target : null,
+      button: e.button,
+    });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const canvasPoint = screenToCanvas(e.clientX, e.clientY);
+    setMousePos(snapToGrid(canvasPoint, gridEnabled));
+    const over = targetOf(e.target);
+    setHovered(over ? over.id : null);
+    if (!gesture) return;
+    if (gesture.kind === 'pan') {
+      const dx = e.clientX - gesture.startScreen.x;
+      const dy = e.clientY - gesture.startScreen.y;
+      if (!gesture.moved && Math.hypot(dx, dy) < CLICK_TOLERANCE) return;
+      if (!gesture.moved) setGesture({ ...gesture, moved: true });
+      setView((v) => ({ ...v, pan: { x: gesture.startPan.x + dx, y: gesture.startPan.y + dy } }));
+      return;
+    }
+    const next = snapToGrid(
+      {
+        x: gesture.origin.x + canvasPoint.x - gesture.startCanvas.x,
+        y: gesture.origin.y + canvasPoint.y - gesture.startCanvas.y,
+      },
+      gridEnabled,
+    );
+    const moved = gesture.moved || Math.hypot(next.x - gesture.origin.x, next.y - gesture.origin.y) > 0;
+    setGesture({ ...gesture, current: next, moved });
+  };
+
+  const handleClick = (screen: Point, pendingSelect: Selection | null) => {
+    if (tool === 'select') {
+      onSelect(pendingSelect);
+      return;
+    }
+    const point = snapToGrid(screenToCanvas(screen.x, screen.y), gridEnabled);
+    if (tool === 'machine') {
+      onPlaceMachine(point);
+      return;
+    }
+    if (drawingPoints.length > 2) {
+      const first = canvasToScreen(drawingPoints[0].x, drawingPoints[0].y);
+      if (Math.hypot(screen.x - first.x, screen.y - first.y) < CLOSE_THRESHOLD) {
+        onClosePolygon(screenBox(drawingPoints));
+        return;
+      }
+    }
+    onAddPoint(point);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    svgRef.current?.releasePointerCapture?.(e.pointerId);
+    const current = gesture;
+    setGesture(null);
+    if (!current) return;
+    if (current.kind === 'drag') {
+      if (current.moved) onMoveMachine(current.id, current.current);
+      return;
+    }
+    if (!current.moved && current.button === 0) handleClick({ x: e.clientX, y: e.clientY }, current.pendingSelect);
+  };
+
+  const screenBox = (points: Point[]): ScreenRect => {
+    const box = boundingBox(points);
+    const a = canvasToScreen(box.minX, box.minY);
+    const b = canvasToScreen(box.maxX, box.maxY);
+    return { left: a.x, top: a.y, right: b.x, bottom: b.y };
+  };
+
+  const anchorOf = (target: Selection): ScreenRect => {
+    const middle = { left: window.innerWidth / 2, top: window.innerHeight / 2, right: window.innerWidth / 2, bottom: window.innerHeight / 2 };
+    if (target.type === 'machine') {
+      const m = machines.find((x) => x.id === target.id);
+      return m
+        ? screenBox([
+            { x: m.position.x - HALF, y: m.position.y - HALF },
+            { x: m.position.x + HALF, y: m.position.y + HALF },
+          ])
+        : middle;
+    }
+    const s = sectors.find((x) => x.id === target.id);
+    return s && s.points.length > 0 ? screenBox(s.points) : middle;
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (drawingPoints.length > 0 || interactionLocked) return;
+    const target = targetOf(e.target);
+    if (target) {
+      onSelect(target);
+      onDelete(target);
+    }
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    if (tool !== 'select' || interactionLocked) return;
+    // Pointer capture (used for dragging) retargets the double-click to the <svg>; look under the pointer instead
+    const target = targetOf(document.elementFromPoint(e.clientX, e.clientY));
+    if (target) onEdit(target, anchorOf(target));
   };
 
   const pointsToPath = (pts: Point[]) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ') + ' Z';
 
-  const renderGrid = () => {
-    if (!gridEnabled) return null;
-    const size = GRID_SIZE;
-    return (
-      <pattern id="grid" width={size} height={size} patternUnits="userSpaceOnUse">
-        <circle cx={size / 2} cy={size / 2} r={1} fill="hsl(var(--canvas-grid))" />
-      </pattern>
-    );
+  const draggingId = gesture?.kind === 'drag' && gesture.moved ? gesture.id : null;
+  const positionOf = (m: Machine) => (gesture?.kind === 'drag' && gesture.id === m.id ? gesture.current : m.position);
+
+  // Grid covers exactly the visible canvas, whatever the zoom
+  const gridRect = {
+    x: Math.floor(-pan.x / zoom / GRID_SIZE) * GRID_SIZE - GRID_SIZE,
+    y: Math.floor(-pan.y / zoom / GRID_SIZE) * GRID_SIZE - GRID_SIZE,
+    w: windowSize.w / zoom + GRID_SIZE * 2,
+    h: windowSize.h / zoom + GRID_SIZE * 2,
   };
+
+  const closeHint =
+    drawingPoints.length > 2 && mousePos
+      ? (() => {
+          const first = drawingPoints[0];
+          return Math.hypot((mousePos.x - first.x) * zoom, (mousePos.y - first.y) * zoom) < CLOSE_THRESHOLD;
+        })()
+      : false;
+
+  const cursor =
+    gesture?.kind === 'pan' && gesture.moved
+      ? 'grabbing'
+      : gesture?.kind === 'drag'
+        ? 'grabbing'
+        : tool === 'select'
+          ? 'default'
+          : 'crosshair';
+
+  const hint = (() => {
+    if (tool === 'sector') {
+      return drawingPoints.length === 0
+        ? 'Click to place the first corner of the sector · Esc cancels'
+        : 'Click the first corner to close the sector · Backspace removes the last corner · Esc cancels';
+    }
+    if (tool === 'machine') {
+      return sectors.length === 0
+        ? 'Machines go inside sectors. Draw a sector first (S)'
+        : 'Click inside a sector to place a machine · Esc cancels';
+    }
+    if (sectors.length === 0) return 'Start by drawing a sector: press S or pick the square tool';
+    if (selection) return 'Drag a machine to move it · Double-click to edit · Delete key or right-click to remove';
+    return null;
+  })();
+
+  // Floating toolbar for the selected element
+  const selectionToolbar = (() => {
+    if (!selection || interactionLocked || gesture?.kind === 'drag') return null;
+    let name = '';
+    let screen: Point;
+    if (selection.type === 'machine') {
+      const m = machines.find((x) => x.id === selection.id);
+      if (!m) return null;
+      name = m.name;
+      screen = canvasToScreen(m.position.x, m.position.y - HALF);
+    } else {
+      const s = sectors.find((x) => x.id === selection.id);
+      if (!s || s.points.length === 0) return null;
+      name = s.name;
+      const box = boundingBox(s.points);
+      screen = canvasToScreen(box.minX + box.width / 2, box.minY);
+    }
+    const label = name || (selection.type === 'sector' ? 'Untitled sector' : 'Untitled machine');
+    return (
+      <div
+        role="toolbar"
+        aria-label={`${selection.type === 'sector' ? 'Sector' : 'Machine'} ${label}`}
+        className="fixed z-40 toolbar-island flex items-center gap-0.5 p-1 pl-2.5 animate-fade-in"
+        style={{
+          left: Math.min(Math.max(screen.x, 140), windowSize.w - 140),
+          top: Math.max(screen.y - 44, 56),
+          transform: 'translateX(-50%)',
+        }}
+      >
+        <span className="text-xs font-medium text-foreground max-w-[160px] truncate mr-1">{label}</span>
+        <button
+          type="button"
+          aria-label={`Edit ${selection.type} ${label}`}
+          title="Edit"
+          onClick={() => onEdit(selection, anchorOf(selection))}
+          className="w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          type="button"
+          aria-label={`Delete ${selection.type} ${label}`}
+          title="Delete"
+          onClick={() => onDelete(selection)}
+          className="w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-secondary transition-colors"
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+    );
+  })();
 
   return (
     <>
       <svg
         ref={svgRef}
-        className="absolute top-0 left-0 w-full h-full cursor-grab active:cursor-grabbing"
-        onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => setMousePos({ x: -1, y: -1 })}
+        data-testid="floor-plan-canvas"
+        className="absolute top-0 left-0 w-full h-full select-none"
+        style={{ cursor, touchAction: 'none' }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => setGesture(null)}
+        onPointerLeave={() => {
+          setMousePos(null);
+          setHovered(null);
+        }}
         onContextMenu={handleContextMenu}
-        onClick={handleCanvasClick}
+        onDoubleClick={handleDoubleClick}
       >
         <defs>
           <pattern id="grid" width={GRID_SIZE} height={GRID_SIZE} patternUnits="userSpaceOnUse">
-            <circle cx={GRID_SIZE / 2} cy={GRID_SIZE / 2} r={1} fill="hsl(var(--canvas-grid))" />
+            <circle cx={GRID_SIZE / 2} cy={GRID_SIZE / 2} r={1 / zoom} fill="hsl(var(--canvas-grid))" />
           </pattern>
         </defs>
 
         <g transform={`translate(${pan.x},${pan.y}) scale(${zoom})`}>
-          {/* Grid */}
-          {gridEnabled && (
-            <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#grid)" />
+          {gridEnabled && <rect x={gridRect.x} y={gridRect.y} width={gridRect.w} height={gridRect.h} fill="url(#grid)" />}
+
+          {sectors.map((sector) => {
+            const active = hovered === sector.id || (selection?.type === 'sector' && selection.id === sector.id);
+            const c = sector.points.length > 0 ? centroid(sector.points) : { x: 0, y: 0 };
+            return (
+              <g key={sector.id} data-sector-id={sector.id}>
+                <path
+                  d={pointsToPath(sector.points)}
+                  fill={sector.color}
+                  fillOpacity={0.12}
+                  stroke={sector.color}
+                  strokeWidth={active ? 2 : 1}
+                  strokeOpacity={active ? 1 : 0.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+                <text
+                  x={c.x}
+                  y={c.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="font-mono-canvas pointer-events-none"
+                  fill={sector.color}
+                  fontSize={12 / zoom}
+                  fontWeight={600}
+                >
+                  {sector.name}
+                </text>
+              </g>
+            );
+          })}
+
+          {draftSector && (
+            <path
+              d={pointsToPath(draftSector)}
+              fill="hsl(var(--primary))"
+              fillOpacity={0.08}
+              stroke="hsl(var(--primary))"
+              strokeWidth={1.5}
+              strokeDasharray="6 4"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
           )}
 
-          {/* Sectors */}
-          {sectors.map((sector) => (
-            <g key={sector.id} className="transition-opacity duration-300" opacity={uiFaded ? 0.5 : 1}>
-              <path
-                d={pointsToPath(sector.points)}
-                fill={sector.color}
-                fillOpacity={0.12}
-                stroke={sector.color}
-                strokeWidth={hoveredSector === sector.id || selectedSector === sector.id ? 2 : 1}
-                strokeOpacity={hoveredSector === sector.id || selectedSector === sector.id ? 1 : 0.4}
-                className="transition-all duration-200"
-                onMouseEnter={() => setHoveredSector(sector.id)}
-                onMouseLeave={() => setHoveredSector(null)}
-              />
-              {/* Sector Name */}
-              {(() => {
-                const c = getCentroid(sector.points);
-                return (
-                  <text
-                    x={c.x}
-                    y={c.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    className="font-mono-canvas pointer-events-none select-none"
-                    fill={sector.color}
-                    fontSize={12 / zoom}
-                    fontWeight={600}
-                    opacity={0.8}
-                  >
-                    {sector.name}
-                  </text>
-                );
-              })()}
-            </g>
-          ))}
-
-          {/* Drawing preview */}
           {drawingPoints.length > 0 && (
-            <g>
+            <g pointerEvents="none">
               <polyline
-                points={[...drawingPoints, mousePos].map((p) => `${p.x},${p.y}`).join(' ')}
+                points={[...drawingPoints, ...(mousePos ? [mousePos] : [])].map((p) => `${p.x},${p.y}`).join(' ')}
                 fill="none"
                 stroke="hsl(var(--primary))"
-                strokeWidth={1.5 / zoom}
-                strokeDasharray={`${4 / zoom} ${4 / zoom}`}
+                strokeWidth={1.5}
+                strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
               />
               {drawingPoints.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={p.x}
-                  cy={p.y}
-                  r={3 / zoom}
-                  fill="hsl(var(--primary))"
-                />
+                <circle key={i} cx={p.x} cy={p.y} r={3 / zoom} fill="hsl(var(--primary))" />
               ))}
-              {/* Close indicator */}
-              {drawingPoints.length > 2 && (() => {
-                const first = drawingPoints[0];
-                const dist = Math.sqrt((mousePos.x - first.x) ** 2 + (mousePos.y - first.y) ** 2);
-                if (dist < CLOSE_THRESHOLD) {
-                  return (
-                    <circle
-                      cx={first.x}
-                      cy={first.y}
-                      r={6 / zoom}
-                      fill="none"
-                      stroke="hsl(var(--primary))"
-                      strokeWidth={2 / zoom}
-                      className="animate-pulse-once"
-                    />
-                  );
-                }
-                return null;
-              })()}
+              {closeHint && (
+                <circle
+                  cx={drawingPoints[0].x}
+                  cy={drawingPoints[0].y}
+                  r={7 / zoom}
+                  fill="none"
+                  stroke="hsl(var(--primary))"
+                  strokeWidth={2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
             </g>
           )}
 
-          {/* Machines */}
-          {machines.map((machine) => (
-            <g key={machine.id} transform={`translate(${machine.position.x},${machine.position.y})`}>
-              <rect
-                x={-12}
-                y={-12}
-                width={24}
-                height={24}
-                rx={6}
-                fill="hsl(var(--card))"
-                stroke="hsl(var(--border))"
-                strokeWidth={1}
-              />
-              <circle
-                cx={8}
-                cy={-8}
-                r={3}
-                fill={
-                  machine.status === 'active'
-                    ? 'hsl(var(--status-active))'
-                    : machine.status === 'warning'
-                    ? 'hsl(var(--status-warning))'
-                    : 'hsl(var(--status-error))'
-                }
-              />
-              <foreignObject x={-8} y={-8} width={16} height={16}>
-                <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-                  <Cpu size={12} />
-                </div>
-              </foreignObject>
-            </g>
-          ))}
+          {machines.map((machine) => {
+            const pos = positionOf(machine);
+            const selected = selection?.type === 'machine' && selection.id === machine.id;
+            const unsaved = unsavedMachineIds.includes(machine.id);
+            return (
+              <g
+                key={machine.id}
+                data-machine-id={machine.id}
+                transform={`translate(${pos.x},${pos.y})`}
+                style={{ cursor: tool === 'select' ? (draggingId === machine.id ? 'grabbing' : 'grab') : undefined }}
+                opacity={draggingId === machine.id ? 0.85 : 1}
+              >
+                <title>{`${machine.name} · ${MACHINE_STATUS_LABEL[machine.status]}${unsaved ? ' · not saved' : ''}`}</title>
+                <rect
+                  x={-HALF}
+                  y={-HALF}
+                  width={MACHINE_SIZE}
+                  height={MACHINE_SIZE}
+                  rx={6}
+                  fill="hsl(var(--card))"
+                  stroke={unsaved ? 'hsl(var(--destructive))' : selected ? 'hsl(var(--primary))' : 'hsl(var(--border))'}
+                  strokeWidth={selected || unsaved ? 2 : 1}
+                  strokeDasharray={unsaved ? '4 3' : undefined}
+                  vectorEffect="non-scaling-stroke"
+                />
+                <circle cx={8} cy={-8} r={3} fill={MACHINE_STATUS_FILL[machine.status]} />
+                <foreignObject x={-8} y={-8} width={16} height={16} pointerEvents="none">
+                  <div className="w-full h-full flex items-center justify-center text-muted-foreground">
+                    <Cpu size={12} />
+                  </div>
+                </foreignObject>
+              </g>
+            );
+          })}
+
+          {draftMachine && (
+            <rect
+              x={draftMachine.x - HALF}
+              y={draftMachine.y - HALF}
+              width={MACHINE_SIZE}
+              height={MACHINE_SIZE}
+              rx={6}
+              fill="hsl(var(--card))"
+              fillOpacity={0.6}
+              stroke="hsl(var(--primary))"
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+            />
+          )}
         </g>
       </svg>
 
-      {/* Sector contextual toolbar */}
-      {hoveredSector && !sectorModal && (() => {
-        const sector = sectors.find((s) => s.id === hoveredSector);
-        if (!sector) return null;
-        const c = getCentroid(sector.points);
-        const screen = canvasToScreen(c.x, c.y);
-        return (
-          <div
-            className="fixed z-50 toolbar-island flex items-center gap-0.5 p-1 animate-fade-in pointer-events-auto"
-            style={{ left: screen.x, top: screen.y - 40, transform: 'translateX(-50%)' }}
-          >
-            <button className="w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors">
-              <Pencil size={12} />
-            </button>
-            <button className="w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors">
-              <Palette size={12} />
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDeleteSector(sector.id);
-              }}
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-secondary transition-colors"
-            >
-              <Trash2 size={12} />
-            </button>
-          </div>
-        );
-      })()}
+      {selectionToolbar}
 
-      {/* Sector Creation Modal */}
-      {sectorModal && (
-        <SectorModal
-          position={sectorModal.screenPos}
-          onConfirm={handleSectorConfirm}
-          onCancel={() => {
-            setSectorModal(null);
-            setUiFaded(false);
-          }}
-        />
+      {hint && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur-sm border border-border text-xs text-muted-foreground whitespace-nowrap pointer-events-none">
+          {hint}
+        </div>
       )}
 
-      {/* Zoom indicator */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 px-3 py-1.5 rounded-full bg-card/80 backdrop-blur-sm border border-border text-[11px] text-muted-foreground font-medium">
-        {Math.round(zoom * 100)}%
-      </div>
-
-      {/* Auto-saved indicator */}
-      <div className="fixed top-14 left-1/2 -translate-x-1/2 z-30 text-[10px] text-muted-foreground/60 font-medium">
-        Auto-saved
+      <div
+        role="group"
+        aria-label="Zoom"
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-0.5 p-1 rounded-full bg-card/90 backdrop-blur-sm border border-border text-muted-foreground"
+      >
+        <button
+          type="button"
+          aria-label="Zoom out"
+          title="Zoom out"
+          disabled={zoom <= MIN_ZOOM}
+          onClick={() => zoomAtCenter(1 / 1.25)}
+          className="w-7 h-7 flex items-center justify-center rounded-full hover:text-foreground hover:bg-secondary disabled:opacity-40 transition-colors"
+        >
+          <Minus size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset to 100%`}
+          title="Reset to 100%"
+          onClick={() => zoomAtCenter(1 / zoom)}
+          className="min-w-[52px] h-7 px-2 rounded-full text-xs font-medium tabular-nums text-foreground hover:bg-secondary transition-colors"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          title="Zoom in"
+          disabled={zoom >= MAX_ZOOM}
+          onClick={() => zoomAtCenter(1.25)}
+          className="w-7 h-7 flex items-center justify-center rounded-full hover:text-foreground hover:bg-secondary disabled:opacity-40 transition-colors"
+        >
+          <Plus size={14} />
+        </button>
+        <div className="w-px h-4 bg-border mx-0.5" />
+        <button
+          type="button"
+          aria-label="Fit floor plan to screen"
+          title="Fit to screen"
+          onClick={() => fitToContent(2)}
+          className="w-7 h-7 flex items-center justify-center rounded-full hover:text-foreground hover:bg-secondary transition-colors"
+        >
+          <Maximize size={13} />
+        </button>
       </div>
     </>
   );

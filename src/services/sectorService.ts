@@ -1,31 +1,59 @@
-import { Sector } from '../interfaces/Sector';
+import { Sector as SectorResponse } from '../interfaces/Sector';
+import { Sector, SectorType, SECTOR_TYPES, Point } from '@/types/editor';
 import { api } from './apiClient';
 
-// The API stores the polygon as a JSON string; the editor also gets it parsed as `points`
-const withPoints = (sector: Sector) => ({ ...sector, points: JSON.parse(sector.pointsJson) });
+// The API stores the polygon as a JSON string of { X, Y } (older rows may use x/y)
+const parsePoints = (pointsJson: string): Point[] => {
+  try {
+    const raw = JSON.parse(pointsJson) as { X?: number; Y?: number; x?: number; y?: number }[];
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((p) => ({ x: Number(p.X ?? p.x), y: Number(p.Y ?? p.y) }))
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  } catch {
+    return [];
+  }
+};
+
+const toSectorType = (type: string | undefined): SectorType =>
+  SECTOR_TYPES.includes(type as SectorType) ? (type as SectorType) : 'custom';
+
+const toEditorSector = (sector: SectorResponse): Sector => ({
+  id: sector.id,
+  plantId: sector.plantId ?? '',
+  name: sector.name,
+  color: sector.color,
+  type: toSectorType(sector.type),
+  points: parsePoints(sector.pointsJson),
+  areaM2: sector.areaM2 ?? 0,
+});
+
+const toApiPoints = (points: Point[]) => points.map((p) => ({ X: p.x, Y: p.y }));
 
 export const getSectorsByPlant = async (plantId: string): Promise<Sector[]> => {
-  const sectors = await api.get<Sector[]>(`/sectors/plant/${plantId}`);
-  return sectors.map(withPoints);
+  const sectors = await api.get<SectorResponse[]>(`/sectors/plant/${plantId}`);
+  return sectors.map(toEditorSector);
 };
 
-export interface CreateSectorDto {
-  plantId: string;
+export interface SectorInput {
   name: string;
-  type: string;
+  type: SectorType;
   color: string;
-  points: { x: number; y: number }[];
+  points: Point[];
+  areaM2: number;
 }
 
-export const createSector = async (sectorData: CreateSectorDto): Promise<Sector> => {
-  const payload = {
+export const createSector = async (plantId: string, sectorData: SectorInput): Promise<Sector> => {
+  const createdSector = await api.post<SectorResponse>('/sectors', {
+    plantId,
     ...sectorData,
-    points: sectorData.points.map(p => ({ X: p.x, Y: p.y })),
-    areaM2: 0,
-  };
-
-  const createdSector = await api.post<Sector>('/sectors', payload);
-  return withPoints(createdSector);
+    points: toApiPoints(sectorData.points),
+  });
+  return toEditorSector(createdSector);
 };
+
+// PUT replaces the whole sector: always send every field
+export const updateSector = (sectorId: string, sectorData: SectorInput): Promise<void> =>
+  api.put(`/sectors/${sectorId}`, { ...sectorData, points: toApiPoints(sectorData.points) });
 
 export const deleteSector = (sectorId: string): Promise<void> => api.delete(`/sectors/${sectorId}`);

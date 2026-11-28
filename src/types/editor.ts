@@ -1,7 +1,7 @@
-export interface Point {
-  x: number;
-  y: number;
-}
+import type { MachineStatus } from '@/lib/machineStatus';
+import type { Point } from '@/lib/geometry';
+
+export type { Point };
 
 export interface Sector {
   id: string;
@@ -10,34 +10,25 @@ export interface Sector {
   color: string;
   type: SectorType;
   points: Point[];
+  // Kept as the API sent it so an edit never overwrites it
+  areaM2: number;
 }
 
 export type SectorType = 'laboratory' | 'industrial' | 'corridor' | 'storage' | 'custom';
 
+export const SECTOR_TYPES: SectorType[] = ['laboratory', 'industrial', 'corridor', 'storage', 'custom'];
+
 export interface Machine {
   id: string;
   name: string;
+  model: string;
+  sectorId: string | null;
   position: Point;
-  status: 'active' | 'warning' | 'error';
-  sectorId?: string;
+  // Normalized for display; rawStatus keeps the API value so editing other fields never rewrites it
+  status: MachineStatus;
+  rawStatus: string;
 }
 
-export type Tool = 'select' | 'draw' | 'sector' | 'machine';
+export type Tool = 'select' | 'sector' | 'machine';
 
-export interface EditorState {
-  tool: Tool;
-  zoom: number;
-  pan: Point;
-  gridEnabled: boolean;
-  sectors: Sector[];
-  machines: Machine[];
-  drawingPoints: Point[];
-  selectedSectorId: string | null;
-  history: HistoryEntry[];
-  historyIndex: number;
-}
-
-export interface HistoryEntry {
-  sectors: Sector[];
-  machines: Machine[];
-}
+export type Selection = { type: 'sector' | 'machine'; id: string };

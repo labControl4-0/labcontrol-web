@@ -63,7 +63,7 @@ describe("Dashboard", () => {
   beforeEach(() => {
     vi.mocked(getPlants).mockResolvedValue([PLANT]);
     vi.mocked(getMachinesByPlant).mockResolvedValue([
-      { id: "machine-1", name: "CNC-01", status: "active", position: { x: 0, y: 0 } },
+      { id: "machine-1", name: "CNC-01", model: "", sectorId: null, status: "active", rawStatus: "active", position: { x: 0, y: 0 } },
     ]);
     vi.mocked(getPlantSummary).mockResolvedValue(SUMMARY);
     vi.mocked(getAggregatedMetrics).mockResolvedValue(METRICS);
