@@ -1,6 +1,21 @@
 import { Machine } from '@/types/editor';
+import { api } from './apiClient';
 
-const API_URL = '/api';
+// Shape returned by /api/machines; the editor uses `position` instead of posX/posY
+interface MachineResponse {
+  id: string;
+  name: string;
+  status: Machine['status'];
+  posX: number;
+  posY: number;
+}
+
+const toEditorMachine = (machine: MachineResponse): Machine => ({
+  id: machine.id,
+  name: machine.name,
+  status: machine.status,
+  position: { x: machine.posX, y: machine.posY },
+});
 
 export const createMachineApi = async (machineData: {
   plantId: string;
@@ -11,74 +26,13 @@ export const createMachineApi = async (machineData: {
   posY: number;
   status: 'active' | 'warning' | 'error';
 }): Promise<Machine> => {
-  const token = localStorage.getItem('token');
-  if (!token) {
-    throw new Error('No token found');
-  }
-  const response = await fetch(`${API_URL}/machines`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
-    body: JSON.stringify(machineData),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('Failed to create machine:', errorText);
-    throw new Error('Failed to create machine');
-  }
-
-  const createdMachine = await response.json();
-
-  return {
-    id: createdMachine.id,
-    name: createdMachine.name,
-    position: { x: createdMachine.posX, y: createdMachine.posY },
-    status: createdMachine.status,
-  };
+  const createdMachine = await api.post<MachineResponse>('/machines', machineData);
+  return toEditorMachine(createdMachine);
 };
 
 export const getMachinesByPlant = async (plantId: string): Promise<Machine[]> => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-        throw new Error('No token found');
-    }
-
-    const response = await fetch(`${API_URL}/machines/plant/${plantId}`, {
-        method: 'GET',
-        headers: {
-            'Authorization': `Bearer ${token}`,
-        },
-    });
-
-    if (!response.ok) {
-        throw new Error('Failed to fetch machines');
-    }
-
-    const machines = await response.json();
-    return machines.map((machine: any) => ({
-        id: machine.id,
-        name: machine.name,
-        status: machine.status,
-        position: { x: machine.posX, y: machine.posY },
-    }));
+  const machines = await api.get<MachineResponse[]>(`/machines/plant/${plantId}`);
+  return machines.map(toEditorMachine);
 };
 
-export const deleteMachine = async (id: string): Promise<void> => {
-  const token = localStorage.getItem('token');
-  if (!token) {
-    throw new Error('No token found');
-  }
-  const response = await fetch(`${API_URL}/machines/${id}`, {
-    method: 'DELETE',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to delete machine');
-  }
-};
+export const deleteMachine = (id: string): Promise<void> => api.delete(`/machines/${id}`);
