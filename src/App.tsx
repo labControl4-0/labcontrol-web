@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AuthLayout from "@/components/auth/AuthLayout";
+import RequireAuth from "@/components/auth/RequireAuth";
 import Login from "./pages/Login.tsx";
 import Register from "./pages/Register.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -23,8 +24,10 @@ const App = () => (
               <Route path="/" element={<Login />} />
               <Route path="/register" element={<Register />} />
             </Route>
-            <Route path="/plants" element={<PlantsPage />} />
-            <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
+            <Route element={<RequireAuth />}>
+              <Route path="/plants" element={<PlantsPage />} />
+              <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
