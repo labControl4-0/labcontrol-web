@@ -1,5 +1,6 @@
-import { Bell, Settings, User, Sun, Moon } from 'lucide-react';
+import { Bell, Settings, Sun, Moon } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import UserMenu from './auth/UserMenu';
 
 interface TopNavProps {
   plantName?: string;
@@ -34,9 +35,7 @@ const TopNav = ({ plantName }: TopNavProps) => {
         <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors">
           <Settings size={16} />
         </button>
-        <button className="ml-1 w-7 h-7 rounded-full bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
-          <User size={14} />
-        </button>
+        <UserMenu className="ml-1" />
       </div>
     </header>
   );
