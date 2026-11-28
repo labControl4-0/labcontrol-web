@@ -6,9 +6,10 @@ import {
   deletePlant,
 } from "../services/plantService";
 import { Plant } from "../interfaces/Plant";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import UserMenu from "@/components/auth/UserMenu";
+import { LayoutDashboard } from "lucide-react";
 
 const PlantsPage: React.FC = () => {
   const [plants, setPlants] = useState<Plant[]>([]);
@@ -189,6 +190,13 @@ const PlantsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-4">
+          <Link
+            to="/dashboard"
+            className="flex items-center gap-2 px-5 py-3 rounded-2xl border border-white/10 bg-white/5 text-gray-100 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
+            Dashboard
+          </Link>
           <button
             onClick={openCreateModal}
             className="
