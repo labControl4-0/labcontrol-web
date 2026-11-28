@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
@@ -11,7 +12,9 @@ import Register from "./pages/Register.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import PlantsPage from "./pages/PlantsPage.tsx";
 import BlueprintPage from "./pages/BlueprintPage.tsx";
-import Dashboard from "./pages/Dashboard.tsx";
+
+// Charts are heavy: the dashboard code downloads only when the route opens
+const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 
 const queryClient = new QueryClient();
 
@@ -31,7 +34,14 @@ const App = () => (
             <Route element={<RequireAuth />}>
               <Route path="/plants" element={<PlantsPage />} />
               <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <Suspense fallback={<div className="min-h-screen bg-[#0B0F19]" aria-busy="true" aria-label="Loading dashboard" />}>
+                    <Dashboard />
+                  </Suspense>
+                }
+              />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
