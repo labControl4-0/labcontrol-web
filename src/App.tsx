@@ -11,6 +11,7 @@ import Register from "./pages/Register.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import PlantsPage from "./pages/PlantsPage.tsx";
 import BlueprintPage from "./pages/BlueprintPage.tsx";
+import Dashboard from "./pages/Dashboard.tsx";
 
 const queryClient = new QueryClient();
 
@@ -30,6 +31,7 @@ const App = () => (
             <Route element={<RequireAuth />}>
               <Route path="/plants" element={<PlantsPage />} />
               <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
+              <Route path="/dashboard" element={<Dashboard />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
