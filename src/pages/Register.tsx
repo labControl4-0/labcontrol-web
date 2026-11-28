@@ -1,11 +1,13 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import FormError from "@/components/auth/FormError";
 import PasswordInput from "@/components/auth/PasswordInput";
 import PasswordStrength from "@/components/auth/PasswordStrength";
 import { authInputClassName } from "@/components/auth/authStyles";
+import { ApiError } from "@/services/apiError";
+import { register } from "@/services/authService";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -13,6 +15,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,32 +25,14 @@ export default function RegisterPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/Auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "*/*",
-        },
-        body: JSON.stringify({
-          name,
-          email,
-          password,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Invalid credentials");
-      }
-
+      await register(name, email, password);
       // The register endpoint returns the user without a token: sign-in happens on the login screen
       toast.success("Sign Up successful!");
-
-      
-      window.location.href = "/";
-
+      navigate("/");
     } catch (error) {
-      console.error(error);
-      setError("We couldn't create your account. Check your details or try another email.");
+      // 400 is invalid data or an email already in use; anything else (network, timeout, server) says why
+      const rejected = !(error instanceof ApiError) || error.status === 400;
+      setError(rejected ? "We couldn't create your account. Check your details or try another email." : error.message);
     } finally {
       setLoading(false);
     }
