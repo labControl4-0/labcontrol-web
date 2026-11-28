@@ -35,7 +35,9 @@ const Dot = ({ className }: { className: string }) => (
 
 const metric = (value: number, digits: number) => (value > 0 ? formatNumber(value, digits) : "—");
 
-const STRIP_GRID = "grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4 xl:grid-cols-7";
+// Seven cells: the last one spans the leftover columns on the 2- and 4-column grids, so no empty slot shows
+const STRIP_GRID =
+  "grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4 xl:grid-cols-7 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1";
 
 export const PlantStatusStripSkeleton = () => (
   <div className={STRIP_GRID} aria-hidden="true">
