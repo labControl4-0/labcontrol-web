@@ -1,5 +1,5 @@
 import { ApiError, toApiError } from "./apiError";
-import { getToken } from "./session";
+import { clearSession, getToken } from "./session";
 
 // "/api" goes through the nginx proxy; VITE_API_URL points the build at another backend
 const API_BASE_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? "/api").replace(/\/$/, "");
@@ -48,7 +48,13 @@ export async function apiRequest<T>(
     clearTimeout(timer);
   }
 
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) {
+    const error = await toApiError(response);
+    // A protected route answering 401 means the token expired or was revoked; on public
+    // routes (login) 401 only means wrong credentials, so the session is left alone
+    if (response.status === 401 && auth) clearSession("expired");
+    throw error;
+  }
 
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
