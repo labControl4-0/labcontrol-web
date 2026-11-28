@@ -1,98 +1,22 @@
 import { Plant } from '../interfaces/Plant';
+import { api } from './apiClient';
 
-const API_BASE_URL = '';
-
-export const getPlants = async (): Promise<Plant[]> => {
-  const token = localStorage.getItem('token');
-
-  const response = await fetch(`${API_BASE_URL}/api/plants`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch plants');
-  }
-
-  return response.json();
-};
-
-export const getPlantById = async (plantId: string): Promise<Plant> => {
-  const token = localStorage.getItem('token');
-
-  const response = await fetch(`${API_BASE_URL}/api/plants/${plantId}`, {
-    headers: {
-      'Authorization': `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch plant');
-  }
-
-  return response.json();
-};
-
-export const createPlant = async (plantData: {
+interface PlantInput {
   name: string;
   description?: string;
   scale: number;
   widthUnits: number;
   heightUnits: number;
-}): Promise<Plant> => {
-  const token = localStorage.getItem('token');
+}
 
-  const response = await fetch(`${API_BASE_URL}/api/plants`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(plantData),
-  });
+export const getPlants = (): Promise<Plant[]> => api.get<Plant[]>('/plants');
 
-  if (!response.ok) {
-    throw new Error('Failed to create plant');
-  }
+export const getPlantById = (plantId: string): Promise<Plant> => api.get<Plant>(`/plants/${plantId}`);
 
-  return response.json();
+export const createPlant = (plantData: PlantInput): Promise<Plant> => api.post<Plant>('/plants', plantData);
+
+export const updatePlant = async (plantId: string, plantData: PlantInput): Promise<void> => {
+  await api.put(`/plants/${plantId}`, plantData);
 };
 
-export const updatePlant = async (plantId: string, plantData: {
-  name: string;
-  description?: string;
-  scale: number;
-  widthUnits: number;
-  heightUnits: number;
-}): Promise<void> => {
-  const token = localStorage.getItem('token');
-
-  const response = await fetch(`${API_BASE_URL}/api/plants/${plantId}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(plantData),
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to update plant');
-  }
-};
-
-export const deletePlant = async (plantId: string): Promise<void> => {
-  const token = localStorage.getItem('token');
-
-  const response = await fetch(`${API_BASE_URL}/api/plants/${plantId}`, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to delete plant');
-  }
-};
+export const deletePlant = (plantId: string): Promise<void> => api.delete(`/plants/${plantId}`);
