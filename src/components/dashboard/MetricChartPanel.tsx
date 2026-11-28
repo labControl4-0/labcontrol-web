@@ -140,7 +140,15 @@ const MetricChartPanel = ({ title, unit, points, series, kind, interval, periodL
                 <YAxis tick={axisTick} tickLine={false} axisLine={false} width={44} tickFormatter={(v: number) => formatNumber(v, 0)} />
                 <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={<ChartTooltip unit={unit} digits={digits} />} />
                 {series.map((item) => (
-                  <Bar key={item.key} dataKey={item.key} name={item.label} fill={item.color} radius={[3, 3, 0, 0]} maxBarSize={18} />
+                  <Bar
+                    key={item.key}
+                    dataKey={item.key}
+                    name={item.label}
+                    fill={item.color}
+                    radius={[3, 3, 0, 0]}
+                    maxBarSize={18}
+                    isAnimationActive={false}
+                  />
                 ))}
               </BarChart>
             ) : (
