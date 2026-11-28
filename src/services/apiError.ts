@@ -53,6 +53,8 @@ export const toApiError = async (response: Response): Promise<ApiError> => {
     // Plain-text error: keep the text as it is
   }
 
-  const message = messageFromBody(body) ?? defaultMessage(response.status);
+  // Server errors may carry internal details: the user gets a generic message, the body stays in details
+  const message =
+    response.status >= 500 ? defaultMessage(response.status) : messageFromBody(body) ?? defaultMessage(response.status);
   return new ApiError(response.status, message.slice(0, 300), body);
 };
