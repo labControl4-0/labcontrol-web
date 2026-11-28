@@ -77,20 +77,30 @@ const DashboardFilters = ({
     onSubmit={(event) => event.preventDefault()}
     className="flex flex-wrap items-end gap-x-4 gap-y-3"
   >
-    <label className="flex min-w-[12rem] flex-1 flex-col gap-1.5 sm:flex-none">
-      <span className={labelClassName}>Plant</span>
-      <select className={selectClassName} value={plantId} onChange={(event) => onPlantChange(event.target.value)}>
+    <div className="flex min-w-[12rem] flex-1 flex-col gap-1.5 sm:flex-none">
+      <label htmlFor="dashboard-plant" className={labelClassName}>
+        Plant
+      </label>
+      <select
+        id="dashboard-plant"
+        className={selectClassName}
+        value={plantId}
+        onChange={(event) => onPlantChange(event.target.value)}
+      >
         {plants.map((plant) => (
           <option key={plant.id} value={plant.id}>
             {plant.name}
           </option>
         ))}
       </select>
-    </label>
+    </div>
 
-    <label className="flex min-w-[10rem] flex-1 flex-col gap-1.5 sm:flex-none">
-      <span className={labelClassName}>Machine (charts)</span>
+    <div className="flex min-w-[10rem] flex-1 flex-col gap-1.5 sm:flex-none">
+      <label htmlFor="dashboard-machine" className={labelClassName}>
+        Machine (charts)
+      </label>
       <select
+        id="dashboard-machine"
         className={selectClassName}
         value={machineId ?? ""}
         onChange={(event) => onMachineChange(event.target.value || null)}
@@ -103,7 +113,7 @@ const DashboardFilters = ({
           </option>
         ))}
       </select>
-    </label>
+    </div>
 
     <Segmented
       label="Period"
