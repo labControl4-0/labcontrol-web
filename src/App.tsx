@@ -4,6 +4,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AuthLayout from "@/components/auth/AuthLayout";
+import RedirectIfAuthenticated from "@/components/auth/RedirectIfAuthenticated";
 import RequireAuth from "@/components/auth/RequireAuth";
 import Login from "./pages/Login.tsx";
 import Register from "./pages/Register.tsx";
@@ -20,9 +21,11 @@ const App = () => (
         <Toaster richColors position="bottom-right" theme="dark" />
         <BrowserRouter>
           <Routes>
-            <Route element={<AuthLayout />}>
-              <Route path="/" element={<Login />} />
-              <Route path="/register" element={<Register />} />
+            <Route element={<RedirectIfAuthenticated />}>
+              <Route element={<AuthLayout />}>
+                <Route path="/" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+              </Route>
             </Route>
             <Route element={<RequireAuth />}>
               <Route path="/plants" element={<PlantsPage />} />
