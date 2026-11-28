@@ -1,4 +1,4 @@
-import { MousePointer2, Square, Cpu, Grid3X3, Undo2, Redo2 } from 'lucide-react';
+import { MousePointer2, Pencil, Square, Cpu, Grid3X3, Undo2, Redo2 } from 'lucide-react';
 import { Tool } from '@/types/editor';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -16,7 +16,8 @@ interface LeftToolbarProps {
 
 const TOOLS: { id: Tool; icon: React.ReactNode; label: string; shortcut: string }[] = [
   { id: 'select', icon: <MousePointer2 size={18} />, label: 'Select and move', shortcut: 'V' },
-  { id: 'sector', icon: <Square size={18} />, label: 'Draw sector', shortcut: 'S' },
+  { id: 'polygon', icon: <Pencil size={18} />, label: 'Draw sector of any shape, corner by corner', shortcut: 'D' },
+  { id: 'rectangle', icon: <Square size={18} />, label: 'Draw rectangular sector by dragging', shortcut: 'S' },
   { id: 'machine', icon: <Cpu size={18} />, label: 'Add machine', shortcut: 'M' },
 ];
 

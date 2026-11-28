@@ -29,6 +29,7 @@ export interface Machine {
   rawStatus: string;
 }
 
-export type Tool = 'select' | 'sector' | 'machine';
+// polygon = sector of any shape, corner by corner; rectangle = rectangular sector by dragging
+export type Tool = 'select' | 'polygon' | 'rectangle' | 'machine';
 
 export type Selection = { type: 'sector' | 'machine'; id: string };

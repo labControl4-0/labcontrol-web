@@ -137,7 +137,7 @@ const BlueprintPage = () => {
   // ---- Drawing ----
 
   const changeTool = (next: Tool) => {
-    if (next !== 'sector') {
+    if (next !== 'polygon') {
       setDrawingPoints([]);
       setRedoPoints([]);
     }
@@ -175,6 +175,16 @@ const BlueprintPage = () => {
     setSectorForm({ mode: 'create', points: drawingPoints, anchor });
     setDrawingPoints([]);
     setRedoPoints([]);
+  };
+
+  const drawRectangle = (points: Point[], anchor: ScreenRect) => {
+    const problem = validateSectorPolygon(points, sectors);
+    if (problem) {
+      toast.error(problem, { description: 'Drag again to draw another rectangle.' });
+      return;
+    }
+    setFormError(null);
+    setSectorForm({ mode: 'create', points, anchor });
   };
 
   // ---- Sectors ----
@@ -366,7 +376,8 @@ const BlueprintPage = () => {
       }
       if (mod || e.altKey) return;
       if (key === 'v') changeTool('select');
-      else if (key === 's') changeTool('sector');
+      else if (key === 'd') changeTool('polygon');
+      else if (key === 's') changeTool('rectangle');
       else if (key === 'm') changeTool('machine');
       else if (key === 'g') setGridEnabled((g) => !g);
       else if (key === 'escape') {
@@ -454,6 +465,7 @@ const BlueprintPage = () => {
         onSelect={setSelection}
         onAddPoint={addPoint}
         onClosePolygon={closePolygon}
+        onDrawRectangle={drawRectangle}
         onPlaceMachine={placeMachine}
         onMoveMachine={moveMachine}
         onEdit={requestEdit}
@@ -500,7 +512,7 @@ const BlueprintPage = () => {
         onUndo={undoPoint}
         onRedo={redoPoint}
         canUndo={drawingPoints.length > 0}
-        canRedo={tool === 'sector' && redoPoints.length > 0}
+        canRedo={tool === 'polygon' && redoPoints.length > 0}
       />
       <DashboardPanel machines={machines} />
 

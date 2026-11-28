@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Cpu, Maximize, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Point, Sector, Machine, Tool, Selection } from '@/types/editor';
-import { GRID_SIZE, MACHINE_SIZE, boundingBox, centroid, snapToGrid } from '@/lib/geometry';
+import { GRID_SIZE, MACHINE_SIZE, boundingBox, centroid, findSectorAt, samePoint, snapToGrid } from '@/lib/geometry';
+import { TOOL_CURSORS } from '@/lib/toolCursors';
 import { MACHINE_STATUS_FILL, MACHINE_STATUS_LABEL } from '@/lib/machineStatus';
 import type { ScreenRect } from './SectorModal';
 
@@ -23,6 +24,8 @@ interface CanvasProps {
   onAddPoint: (point: Point) => void;
   // anchor = screen box of the outline; the name form opens beside it
   onClosePolygon: (anchor: ScreenRect) => void;
+  // Rectangle tool: the four corners of the dragged box
+  onDrawRectangle: (points: Point[], anchor: ScreenRect) => void;
   onPlaceMachine: (point: Point) => void;
   onMoveMachine: (id: string, position: Point) => void;
   onEdit: (selection: Selection, anchor: ScreenRect) => void;
@@ -76,7 +79,21 @@ const fitView = (sectors: Sector[], machines: Machine[], maxZoom: number): View 
 
 type Gesture =
   | { kind: 'pan'; startScreen: Point; startPan: Point; moved: boolean; pendingSelect: Selection | null; button: number }
-  | { kind: 'drag'; id: string; startCanvas: Point; origin: Point; current: Point; moved: boolean };
+  | { kind: 'drag'; id: string; startCanvas: Point; origin: Point; current: Point; moved: boolean }
+  | { kind: 'rect'; start: Point; current: Point };
+
+const rectCorners = (a: Point, b: Point): Point[] => {
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  return [
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+  ];
+};
 
 const Canvas = ({
   tool,
@@ -92,6 +109,7 @@ const Canvas = ({
   onSelect,
   onAddPoint,
   onClosePolygon,
+  onDrawRectangle,
   onPlaceMachine,
   onMoveMachine,
   onEdit,
@@ -163,6 +181,18 @@ const Canvas = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Esc while dragging a rectangle drops only the rectangle, not the tool
+  useEffect(() => {
+    if (gesture?.kind !== 'rect') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      setGesture(null);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [gesture?.kind]);
+
   // React registers wheel listeners as passive, so preventDefault there cannot stop the browser
   // from zooming the whole page (Ctrl+wheel, touchpad pinch). A native non-passive listener can.
   useEffect(() => {
@@ -200,6 +230,11 @@ const Canvas = ({
     if (e.button !== 0 && e.button !== 1) return;
     svgRef.current?.setPointerCapture?.(e.pointerId);
     const target = targetOf(e.target);
+    if (e.button === 0 && tool === 'rectangle') {
+      const start = snapToGrid(screenToCanvas(e.clientX, e.clientY), gridEnabled);
+      setGesture({ kind: 'rect', start, current: start });
+      return;
+    }
     if (e.button === 0 && tool === 'select' && target?.type === 'machine') {
       const machine = machines.find((m) => m.id === target.id);
       if (!machine) return;
@@ -230,6 +265,10 @@ const Canvas = ({
     const over = targetOf(e.target);
     setHovered(over ? over.id : null);
     if (!gesture) return;
+    if (gesture.kind === 'rect') {
+      setGesture({ ...gesture, current: snapToGrid(canvasPoint, gridEnabled) });
+      return;
+    }
     if (gesture.kind === 'pan') {
       const dx = e.clientX - gesture.startScreen.x;
       const dy = e.clientY - gesture.startScreen.y;
@@ -276,6 +315,13 @@ const Canvas = ({
     if (!current) return;
     if (current.kind === 'drag') {
       if (current.moved) onMoveMachine(current.id, current.current);
+      return;
+    }
+    if (current.kind === 'rect') {
+      // A click without dragging draws nothing; the hint explains the gesture
+      if (current.start.x === current.current.x || current.start.y === current.current.y) return;
+      const corners = rectCorners(current.start, current.current);
+      onDrawRectangle(corners, screenBox(corners));
       return;
     }
     if (!current.moved && current.button === 0) handleClick({ x: e.clientX, y: e.clientY }, current.pendingSelect);
@@ -341,27 +387,31 @@ const Canvas = ({
         })()
       : false;
 
-  const cursor =
-    gesture?.kind === 'pan' && gesture.moved
-      ? 'grabbing'
-      : gesture?.kind === 'drag'
-        ? 'grabbing'
-        : tool === 'select'
-          ? 'default'
-          : 'crosshair';
+  const cursor = (() => {
+    if ((gesture?.kind === 'pan' && gesture.moved) || gesture?.kind === 'drag') return 'grabbing';
+    if (tool === 'select') return 'default';
+    // Tell before the click that a machine cannot go here
+    if (tool === 'machine' && mousePos && !gesture && !findSectorAt(mousePos, sectors)) return 'not-allowed';
+    return TOOL_CURSORS[tool];
+  })();
+
+  const rectPreview = gesture?.kind === 'rect' && !samePoint(gesture.start, gesture.current)
+    ? rectCorners(gesture.start, gesture.current)
+    : null;
 
   const hint = (() => {
-    if (tool === 'sector') {
+    if (tool === 'polygon') {
       return drawingPoints.length === 0
         ? 'Click to place the first corner of the sector · Esc cancels'
         : 'Click the first corner to close the sector · Backspace removes the last corner · Esc cancels';
     }
+    if (tool === 'rectangle') return 'Drag from one corner to the opposite corner to draw a sector · Esc cancels';
     if (tool === 'machine') {
       return sectors.length === 0
-        ? 'Machines go inside sectors. Draw a sector first (S)'
+        ? 'Machines go inside sectors. Draw a sector first (S or D)'
         : 'Click inside a sector to place a machine · Esc cancels';
     }
-    if (sectors.length === 0) return 'Start by drawing a sector: press S or pick the square tool';
+    if (sectors.length === 0) return 'Start by drawing a sector: drag with the square (S) or click corners with the pencil (D)';
     if (selection) return 'Drag a machine to move it · Double-click to edit · Delete key or right-click to remove';
     return null;
   })();
@@ -474,6 +524,20 @@ const Canvas = ({
               </g>
             );
           })}
+
+          {rectPreview && (
+            <path
+              d={pointsToPath(rectPreview)}
+              fill="hsl(var(--primary))"
+              fillOpacity={0.08}
+              stroke="hsl(var(--primary))"
+              strokeWidth={1.5}
+              strokeDasharray="4 4"
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="none"
+              data-testid="rectangle-preview"
+            />
+          )}
 
           {draftSector && (
             <path

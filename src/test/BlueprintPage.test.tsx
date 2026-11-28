@@ -115,7 +115,7 @@ const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(w
 describe("BlueprintPage editor flow", () => {
   it("keeps the drawn outline and the typed name when saving a sector fails, then saves on retry", async () => {
     await renderEditor();
-    press("s");
+    press("d");
     clickPlan(160, 480);
     clickPlan(360, 480);
     clickPlan(360, 560);
@@ -150,10 +150,52 @@ describe("BlueprintPage editor flow", () => {
     });
   });
 
+  it("draws a rectangular sector by dragging with the square tool", async () => {
+    await renderEditor();
+    press("s");
+    fireEvent.pointerDown(canvas(), { ...toScreen(160, 480), button: 0, pointerId: 1 });
+    fireEvent.pointerMove(canvas(), { ...toScreen(360, 560), pointerId: 1 });
+    expect(screen.getByTestId("rectangle-preview")).toBeInTheDocument();
+    fireEvent.pointerUp(canvas(), { ...toScreen(360, 560), button: 0, pointerId: 1 });
+
+    const dialog = await screen.findByRole("dialog", { name: "New sector" });
+    fireEvent.change(within(dialog).getByLabelText("Sector name"), { target: { value: "Dock" } });
+    vi.mocked(createSector).mockResolvedValueOnce({ ...assembly, id: "s3", name: "Dock" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(createSector).toHaveBeenCalledWith("p1", expect.objectContaining({
+        name: "Dock",
+        points: [
+          { x: 160, y: 480 },
+          { x: 360, y: 480 },
+          { x: 360, y: 560 },
+          { x: 160, y: 560 },
+        ],
+      })),
+    );
+  });
+
+  it("shows the active tool in the mouse cursor", async () => {
+    await renderEditor();
+    expect(canvas().style.cursor).toBe("default");
+    press("d");
+    expect(canvas().style.cursor).toContain("data:image/svg+xml");
+    const pencil = canvas().style.cursor;
+    press("s");
+    expect(canvas().style.cursor).toContain("data:image/svg+xml");
+    expect(canvas().style.cursor).not.toBe(pencil);
+    press("m");
+    // Outside every sector the machine tool says it cannot place there
+    fireEvent.pointerMove(canvas(), { ...toScreen(700, 520), pointerId: 1 });
+    expect(canvas().style.cursor).toBe("not-allowed");
+    fireEvent.pointerMove(canvas(), { ...toScreen(300, 300), pointerId: 1 });
+    expect(canvas().style.cursor).toContain("data:image/svg+xml");
+  });
+
   it("refuses an outline that overlaps another sector and keeps the corners", async () => {
     const { toast } = await import("sonner");
     await renderEditor();
-    press("s");
+    press("d");
     clickPlan(500, 200);
     clickPlan(700, 200);
     clickPlan(700, 300);
@@ -228,7 +270,7 @@ describe("BlueprintPage editor flow", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Edit sector" });
     const name = within(dialog).getByLabelText("Sector name");
-    for (const key of ["s", "m", "g", "Backspace", "Delete"]) fireEvent.keyDown(name, { key });
+    for (const key of ["s", "d", "m", "g", "Backspace", "Delete"]) fireEvent.keyDown(name, { key });
     expect(screen.getByRole("button", { name: /Select and move/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Show grid (G)" })).toHaveAttribute("aria-pressed", "true");
 
