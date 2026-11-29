@@ -9,7 +9,7 @@ import { Plant } from "../interfaces/Plant";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import UserMenu from "@/components/auth/UserMenu";
-import { LayoutDashboard } from "lucide-react";
+import { Bell, LayoutDashboard } from "lucide-react";
 
 const PlantsPage: React.FC = () => {
   const [plants, setPlants] = useState<Plant[]>([]);
@@ -196,6 +196,13 @@ const PlantsPage: React.FC = () => {
           >
             <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
             Dashboard
+          </Link>
+          <Link
+            to="/alerts"
+            className="flex items-center gap-2 px-5 py-3 rounded-2xl border border-white/10 bg-white/5 text-gray-100 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <Bell className="h-5 w-5" aria-hidden="true" />
+            Alerts
           </Link>
           <button
             onClick={openCreateModal}

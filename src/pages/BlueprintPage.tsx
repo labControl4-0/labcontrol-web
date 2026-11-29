@@ -22,6 +22,7 @@ import { ApiError } from '@/services/apiError';
 import { Sector, Machine, Point, Tool, Selection } from '@/types/editor';
 import { findSectorAt, isPointInPolygon, samePoint, validateMachinePlacement, validateSectorPolygon } from '@/lib/geometry';
 import { normalizeMachineStatus } from '@/lib/machineStatus';
+import { usePlantEvents } from '@/hooks/use-alerts';
 
 type SectorForm =
   | { mode: 'create'; points: Point[]; anchor: ScreenRect }
@@ -73,6 +74,10 @@ const BlueprintPage = () => {
   const [unsavedMachineIds, setUnsavedMachineIds] = useState<string[]>([]);
 
   const formOpen = sectorForm !== null || machineForm !== null || deleteTarget !== null;
+
+  // Open alerts of the plant for the bell in the top bar
+  const eventsQuery = usePlantEvents(plantId ?? '', loadState === 'ready' ? machines : undefined);
+  const openAlerts = eventsQuery.data?.events.filter((e) => !e.resolvedAt).length;
 
   useEffect(() => {
     if (!plantId) return;
@@ -471,7 +476,7 @@ const BlueprintPage = () => {
         onEdit={requestEdit}
         onDelete={requestDelete}
       />
-      <TopNav plantName={plantName} />
+      <TopNav plantName={plantName} openAlerts={openAlerts} />
 
       <div
         role="status"

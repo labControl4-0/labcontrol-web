@@ -15,6 +15,10 @@ import BlueprintPage from "./pages/BlueprintPage.tsx";
 
 // Charts are heavy: the dashboard code downloads only when the route opens
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
+const Alerts = lazy(() => import("./pages/Alerts.tsx"));
+const MachineDetail = lazy(() => import("./pages/MachineDetail.tsx"));
+
+const pageFallback = <div className="min-h-screen bg-[#0B0F19]" aria-busy="true" aria-label="Loading page" />;
 
 const queryClient = new QueryClient();
 
@@ -41,6 +45,11 @@ const App = () => (
                     <Dashboard />
                   </Suspense>
                 }
+              />
+              <Route path="/alerts" element={<Suspense fallback={pageFallback}><Alerts /></Suspense>} />
+              <Route
+                path="/plants/:plantId/machines/:machineId"
+                element={<Suspense fallback={pageFallback}><MachineDetail /></Suspense>}
               />
             </Route>
             <Route path="*" element={<NotFound />} />
