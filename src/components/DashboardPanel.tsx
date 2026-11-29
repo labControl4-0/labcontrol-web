@@ -1,24 +1,15 @@
-import { ChevronRight, ChevronLeft, Cpu, AlertTriangle, Scan } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Cpu, AlertTriangle, LayoutDashboard } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { Machine } from '@/types/editor';
+import { MACHINE_STATUS_BG, MACHINE_STATUS_LABEL } from '@/lib/machineStatus';
 
 interface DashboardPanelProps {
   machines: Machine[];
+  plantId: string;
 }
 
-const statusColors: Record<Machine['status'], string> = {
-  active: 'bg-status-active',
-  warning: 'bg-status-warning',
-  error: 'bg-status-error',
-};
-
-const statusLabels: Record<Machine['status'], string> = {
-  active: 'Active',
-  warning: 'Warning',
-  error: 'Error',
-};
-
-const DashboardPanel = ({ machines }: DashboardPanelProps) => {
+const DashboardPanel = ({ machines, plantId }: DashboardPanelProps) => {
   const [expanded, setExpanded] = useState(true);
 
   const activeCount = machines.filter((m) => m.status === 'active').length;
@@ -92,11 +83,11 @@ const DashboardPanel = ({ machines }: DashboardPanelProps) => {
               key={machine.id}
               className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-secondary transition-colors cursor-pointer"
             >
-              <div className={`w-2 h-2 rounded-full ${statusColors[machine.status]} shrink-0`} />
+              <div className={`w-2 h-2 rounded-full ${MACHINE_STATUS_BG[machine.status]} shrink-0`} />
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-medium text-foreground truncate">{machine.name}</div>
               </div>
-              <span className="text-[10px] text-muted-foreground">{statusLabels[machine.status]}</span>
+              <span className="text-[10px] text-muted-foreground">{MACHINE_STATUS_LABEL[machine.status]}</span>
             </div>
           ))}
           {machines.length === 0 && (
@@ -114,7 +105,7 @@ const DashboardPanel = ({ machines }: DashboardPanelProps) => {
         <div className="border-t border-border p-3">
           <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Alerts</div>
           {machines
-            .filter((m) => m.status !== 'active')
+            .filter((m) => m.status === 'warning' || m.status === 'error')
             .map((m) => (
               <div key={m.id} className="flex items-center gap-2 text-xs py-1">
                 <AlertTriangle size={12} className={m.status === 'error' ? 'text-status-error' : 'text-status-warning'} />
@@ -124,12 +115,15 @@ const DashboardPanel = ({ machines }: DashboardPanelProps) => {
         </div>
       )}
 
-      {/* AR Button */}
+      {/* Full dashboard of this plant */}
       <div className="p-3 border-t border-border">
-        <button className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-secondary text-foreground text-xs font-medium hover:bg-accent transition-colors">
-          <Scan size={14} />
-          View in AR
-        </button>
+        <Link
+          to={`/dashboard?plant=${plantId}`}
+          className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-secondary text-foreground text-xs font-medium hover:bg-accent transition-colors"
+        >
+          <LayoutDashboard size={14} aria-hidden="true" />
+          Open plant dashboard
+        </Link>
       </div>
     </div>
   );
