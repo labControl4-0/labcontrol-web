@@ -175,6 +175,19 @@ describe("BlueprintPage editor flow", () => {
     );
   });
 
+  it("blocks a sector name already used in the plant, ignoring case", async () => {
+    await renderEditor();
+    press("s");
+    fireEvent.pointerDown(canvas(), { ...toScreen(160, 480), button: 0, pointerId: 1 });
+    fireEvent.pointerMove(canvas(), { ...toScreen(360, 560), pointerId: 1 });
+    fireEvent.pointerUp(canvas(), { ...toScreen(360, 560), button: 0, pointerId: 1 });
+
+    const dialog = await screen.findByRole("dialog", { name: "New sector" });
+    fireEvent.change(within(dialog).getByLabelText("Sector name"), { target: { value: " assembly " } });
+    expect(within(dialog).getByText('A sector named "assembly" already exists in this plant.')).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
   it("shows the active tool in the mouse cursor", async () => {
     await renderEditor();
     expect(canvas().style.cursor).toBe("default");
