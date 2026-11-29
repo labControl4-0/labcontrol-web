@@ -1,13 +1,15 @@
-import { ChevronRight, ChevronLeft, Cpu, AlertTriangle, Scan } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Cpu, AlertTriangle, LayoutDashboard } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { Machine } from '@/types/editor';
 import { MACHINE_STATUS_BG, MACHINE_STATUS_LABEL } from '@/lib/machineStatus';
 
 interface DashboardPanelProps {
   machines: Machine[];
+  plantId: string;
 }
 
-const DashboardPanel = ({ machines }: DashboardPanelProps) => {
+const DashboardPanel = ({ machines, plantId }: DashboardPanelProps) => {
   const [expanded, setExpanded] = useState(true);
 
   const activeCount = machines.filter((m) => m.status === 'active').length;
@@ -113,12 +115,15 @@ const DashboardPanel = ({ machines }: DashboardPanelProps) => {
         </div>
       )}
 
-      {/* AR Button */}
+      {/* Full dashboard of this plant */}
       <div className="p-3 border-t border-border">
-        <button className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-secondary text-foreground text-xs font-medium hover:bg-accent transition-colors">
-          <Scan size={14} />
-          View in AR
-        </button>
+        <Link
+          to={`/dashboard?plant=${plantId}`}
+          className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-secondary text-foreground text-xs font-medium hover:bg-accent transition-colors"
+        >
+          <LayoutDashboard size={14} aria-hidden="true" />
+          Open plant dashboard
+        </Link>
       </div>
     </div>
   );

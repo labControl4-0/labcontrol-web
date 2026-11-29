@@ -514,7 +514,7 @@ const BlueprintPage = () => {
         canUndo={drawingPoints.length > 0}
         canRedo={tool === 'polygon' && redoPoints.length > 0}
       />
-      <DashboardPanel machines={machines} />
+      <DashboardPanel machines={machines} plantId={plantId ?? ''} />
 
       {sectorForm && (
         <SectorModal
