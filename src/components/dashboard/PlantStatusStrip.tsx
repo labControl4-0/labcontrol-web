@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import type { PlantSummary } from "@/interfaces/Dashboard";
 import { formatNumber, UNITS } from "@/lib/dashboardFormat";
 import { cn } from "@/lib/utils";
@@ -10,9 +11,10 @@ interface CellProps {
   unit?: string;
   detail: string;
   dot?: ReactNode;
+  action?: ReactNode;
 }
 
-const Cell = ({ label, value, unit, detail, dot }: CellProps) => (
+const Cell = ({ label, value, unit, detail, dot, action }: CellProps) => (
   <div className="flex min-w-0 flex-col gap-1 bg-[#0F1522] px-4 py-4">
     <dt className="flex items-center gap-2 text-xs font-medium text-gray-400">
       {dot}
@@ -24,6 +26,7 @@ const Cell = ({ label, value, unit, detail, dot }: CellProps) => (
         {unit && <span className="ml-1 text-sm font-medium text-gray-400">{unit}</span>}
       </span>
       <span className="text-xs text-gray-400">{detail}</span>
+      {action}
     </dd>
   </div>
 );
@@ -51,7 +54,7 @@ export const PlantStatusStripSkeleton = () => (
   </div>
 );
 
-const PlantStatusStrip = ({ summary }: { summary: PlantSummary }) => {
+const PlantStatusStrip = ({ summary, plantId }: { summary: PlantSummary; plantId: string }) => {
   const noReadings = "No readings in 24 h";
 
   return (
@@ -73,6 +76,14 @@ const PlantStatusStrip = ({ summary }: { summary: PlantSummary }) => {
         dot={<Dot className="bg-amber-400" />}
         value={String(summary.alertMachines)}
         detail={`${summary.openEventsCount} open event${summary.openEventsCount === 1 ? "" : "s"}`}
+        action={
+          <Link
+            to={`/alerts?plant=${plantId}`}
+            className="mt-1 w-fit rounded text-xs font-medium text-blue-300 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            View alerts
+          </Link>
+        }
       />
       <Cell
         label="Avg temperature"

@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Factory, PlugZap, RefreshCw, Wrench } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import BrandMark from "@/components/auth/BrandMark";
-import UserMenu from "@/components/auth/UserMenu";
+import AppHeader from "@/components/layout/AppHeader";
 import DashboardFilters from "@/components/dashboard/DashboardFilters";
 import { Skeleton, StateMessage, stateActionClassName } from "@/components/dashboard/DashboardStates";
 import MetricChartPanel, { type ChartSeries } from "@/components/dashboard/MetricChartPanel";
@@ -215,7 +214,7 @@ export default function Dashboard() {
               }
             />
           ) : (
-            <PlantStatusStrip summary={summaryQuery.data} />
+            <PlantStatusStrip summary={summaryQuery.data} plantId={plantId} />
           )}
         </section>
 
@@ -290,31 +289,18 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#0B0F19] text-white selection:bg-blue-500/40">
-      <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-6 py-4 lg:px-8">
-          <div className="flex items-center gap-6">
-            <Link to="/plants" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-              <BrandMark />
-            </Link>
-            <nav aria-label="Main" className="flex items-center gap-1 text-sm">
-              <Link
-                to="/plants"
-                className="rounded-md px-3 py-1.5 text-gray-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              >
-                Plants
-              </Link>
-              <span aria-current="page" className="rounded-md bg-white/[0.06] px-3 py-1.5 font-medium text-white">
-                Dashboard
-              </span>
-            </nav>
-          </div>
-          <div className="flex items-center gap-3">
-            {plant && updatedAt > 0 && (
-              <span className="text-xs text-gray-400" aria-live="polite">
-                Updated {formatClock(new Date(updatedAt))}
-              </span>
-            )}
-            {plant && (
+      <AppHeader
+        current="dashboard"
+        plantId={plant?.id}
+        openAlerts={summaryQuery.data?.openEventsCount}
+        actions={
+          plant && (
+            <>
+              {updatedAt > 0 && (
+                <span className="text-xs text-gray-400" aria-live="polite">
+                  Updated {formatClock(new Date(updatedAt))}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={refresh}
@@ -324,11 +310,10 @@ export default function Dashboard() {
               >
                 <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
               </button>
-            )}
-            <UserMenu className="h-9 w-9 border border-white/10 bg-white/5 text-sm text-gray-200 hover:text-white" />
-          </div>
-        </div>
-      </header>
+            </>
+          )
+        }
+      />
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-8 px-6 py-8 lg:px-8">
         <div className="flex flex-col gap-1">

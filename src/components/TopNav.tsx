@@ -6,9 +6,10 @@ import BrandMark from './auth/BrandMark';
 
 interface TopNavProps {
   plantName?: string;
+  openAlerts?: number;
 }
 
-const TopNav = ({ plantName }: TopNavProps) => {
+const TopNav = ({ plantName, openAlerts }: TopNavProps) => {
   const { theme, setTheme } = useTheme();
   const { plantId } = useParams();
 
@@ -36,9 +37,21 @@ const TopNav = ({ plantName }: TopNavProps) => {
         >
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors">
+        <Link
+          to={plantId ? `/alerts?plant=${plantId}` : '/alerts'}
+          aria-label={openAlerts ? `Alerts, ${openAlerts} open` : 'Alerts'}
+          className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+        >
           <Bell size={16} />
-        </button>
+          {openAlerts !== undefined && openAlerts > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-status-warning text-[10px] font-bold leading-4 text-black text-center tabular-nums"
+            >
+              {openAlerts > 99 ? '99+' : openAlerts}
+            </span>
+          )}
+        </Link>
         <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors">
           <Settings size={16} />
         </button>

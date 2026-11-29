@@ -79,16 +79,17 @@ const DashboardPanel = ({ machines, plantId }: DashboardPanelProps) => {
         </div>
         <div className="flex flex-col gap-0.5">
           {machines.map((machine) => (
-            <div
+            <Link
               key={machine.id}
-              className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-secondary transition-colors cursor-pointer"
+              to={`/plants/${plantId}/machines/${machine.id}`}
+              className="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-secondary transition-colors"
             >
               <div className={`w-2 h-2 rounded-full ${MACHINE_STATUS_BG[machine.status]} shrink-0`} />
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-medium text-foreground truncate">{machine.name}</div>
               </div>
               <span className="text-[10px] text-muted-foreground">{MACHINE_STATUS_LABEL[machine.status]}</span>
-            </div>
+            </Link>
           ))}
           {machines.length === 0 && (
             <div className="text-xs text-muted-foreground text-center py-6">
@@ -107,10 +108,14 @@ const DashboardPanel = ({ machines, plantId }: DashboardPanelProps) => {
           {machines
             .filter((m) => m.status === 'warning' || m.status === 'error')
             .map((m) => (
-              <div key={m.id} className="flex items-center gap-2 text-xs py-1">
+              <Link
+                key={m.id}
+                to={`/plants/${plantId}/machines/${m.id}`}
+                className="flex items-center gap-2 text-xs py-1 rounded hover:underline underline-offset-2"
+              >
                 <AlertTriangle size={12} className={m.status === 'error' ? 'text-status-error' : 'text-status-warning'} />
                 <span className="text-foreground">{m.name}</span>
-              </div>
+              </Link>
             ))}
         </div>
       )}

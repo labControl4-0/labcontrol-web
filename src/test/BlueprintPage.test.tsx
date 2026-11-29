@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -23,7 +25,20 @@ vi.mock("@/services/machineApiService", async (importOriginal) => ({
   updateMachineApi: vi.fn(),
   deleteMachine: vi.fn(),
 }));
+vi.mock("@/services/machineEventService", () => ({
+  getPlantEvents: vi.fn().mockResolvedValue({ events: [], failedMachines: [] }),
+  getEventsByMachine: vi.fn(),
+  resolveEvent: vi.fn(),
+  getMetricsByMachine: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+
+// The editor also reads open alerts for the bell, through React Query
+const Providers = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <TooltipProvider>{children}</TooltipProvider>
+  </QueryClientProvider>
+);
 
 const SERVER_ERROR = "The server could not process the request. Try again later.";
 
@@ -84,13 +99,13 @@ afterEach(() => vi.clearAllMocks());
 
 const renderEditor = async () => {
   render(
-    <TooltipProvider>
+    <Providers>
       <MemoryRouter initialEntries={["/plants/p1/blueprint"]}>
         <Routes>
           <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
         </Routes>
       </MemoryRouter>
-    </TooltipProvider>,
+    </Providers>,
   );
   await screen.findByTestId("floor-plan-canvas");
 };
@@ -315,13 +330,13 @@ describe("BlueprintPage editor flow", () => {
   it("shows an error with a way back when the plant cannot be loaded", async () => {
     vi.mocked(getPlantById).mockRejectedValueOnce(new ApiError(404, "The requested item was not found."));
     render(
-      <TooltipProvider>
+      <Providers>
         <MemoryRouter initialEntries={["/plants/missing/blueprint"]}>
           <Routes>
             <Route path="/plants/:plantId/blueprint" element={<BlueprintPage />} />
           </Routes>
         </MemoryRouter>
-      </TooltipProvider>,
+      </Providers>,
     );
     expect(await screen.findByText("Could not open this floor plan")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to plants" })).toHaveAttribute("href", "/plants");
