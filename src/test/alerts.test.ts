@@ -39,6 +39,8 @@ describe("alert classification", () => {
     expect(alertOrigin("Synthetic")).toBe("user");
     expect(alertMetric("failure")).toBeNull();
     expect(alertTitle("OFFLINE_EVENT")).toBe("Offline event");
+    expect(alertTitle("Warning")).toBe("Warning reported");
+    expect(alertTitle("failure")).toBe("Failure reported");
   });
 
   it("reads the value and the limit out of a telemetry message", () => {
@@ -80,6 +82,9 @@ describe("time and readings", () => {
       { id: 1, machineId: "m1", name: "Temperature", value: 60, timestamp: "2026-11-28T10:00:00Z" },
       { id: 2, machineId: "m1", name: "Temperature", value: 85, timestamp: "2026-11-28T11:00:00Z" },
       { id: 3, machineId: "m1", name: "Rpm", value: 1200, timestamp: "2026-11-28T09:00:00Z" },
+      // A message without vibration is stored as 0: not a reading
+      { id: 4, machineId: "m1", name: "Rpm", value: 0, timestamp: "2026-11-28T11:00:00Z" },
+      { id: 5, machineId: "m1", name: "Vibration", value: 0, timestamp: "2026-11-28T11:00:00Z" },
     ]);
     expect(latest.temperature?.value).toBe(85);
     expect(latest.rpm?.value).toBe(1200);

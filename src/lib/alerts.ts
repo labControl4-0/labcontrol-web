@@ -73,10 +73,20 @@ export const alertOrigin = (eventType: string): AlertOrigin => {
   return "user";
 };
 
+// Titles for the types the mobile app reports; the severity badge already says how serious it is
+const REPORTED_TITLE: Record<string, string> = {
+  failure: "Failure reported",
+  warning: "Warning reported",
+  maintenance: "Maintenance requested",
+  note: "Note",
+};
+
 // Short title for the alert: the metric for telemetry, the event type otherwise
 export const alertTitle = (eventType: string) => {
   const metric = alertMetric(eventType);
   if (metric) return `${METRIC_LABEL[metric]} above limit`;
+  const reported = REPORTED_TITLE[normalized(eventType)];
+  if (reported) return reported;
   const type = eventType.trim().replace(/_/g, " ").toLowerCase();
   return type ? type.charAt(0).toUpperCase() + type.slice(1) : "Event";
 };
@@ -121,12 +131,13 @@ export const formatRelative = (iso: string, now = Date.now()) => {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 };
 
-// Latest reading of each metric (the API sends one row per metric and reading)
+// Latest reading of each metric (the API sends one row per metric and reading). The ingestion
+// stores 0 for metrics a message did not carry, so 0 counts as "no reading", as in the dashboard.
 export const latestReadings = (readings: MachineMetricReading[]) => {
   const latest: Partial<Record<AlertMetric, MachineMetricReading>> = {};
   (Object.keys(METRIC_API_NAME) as AlertMetric[]).forEach((metric) => {
     const apiName = METRIC_API_NAME[metric].toLowerCase();
-    const rows = readings.filter((r) => r.name.toLowerCase() === apiName);
+    const rows = readings.filter((r) => r.name.toLowerCase() === apiName && r.value !== 0);
     if (rows.length > 0) latest[metric] = rows.reduce((a, b) => (Date.parse(b.timestamp) > Date.parse(a.timestamp) ? b : a));
   });
   return latest;
