@@ -28,6 +28,9 @@ import { getPlantById } from "@/services/plantService";
 import { getSectorsByPlant } from "@/services/sectorService";
 
 const REFRESH_MS = 60_000;
+// The API has no "latest reading" route: it sends every reading of the machine (~100 KB for a week).
+// The four latest values change slowly, so they refresh every 5 minutes and stay cached meanwhile.
+const READINGS_REFRESH_MS = 5 * 60_000;
 const READING_DIGITS: Record<AlertMetric, number> = { temperature: 1, vibration: 2, rpm: 0, energy: 1 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
@@ -56,7 +59,8 @@ export default function MachineDetail() {
     queryKey: ["machine-metrics", machineId],
     queryFn: () => getMetricsByMachine(machineId),
     enabled: Boolean(machine),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: READINGS_REFRESH_MS,
+    staleTime: READINGS_REFRESH_MS,
     retry: retryServerErrors,
   });
   const trendQuery = useQuery({
