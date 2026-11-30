@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Factory, PlugZap, RefreshCw, Wrench } from "lucide-react";
+import { AlertTriangle, Clock, Factory, PlugZap, RefreshCw, Wrench } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import AppHeader from "@/components/layout/AppHeader";
 import DashboardFilters from "@/components/dashboard/DashboardFilters";
@@ -8,6 +8,7 @@ import MetricChartPanel, { type ChartSeries } from "@/components/dashboard/Metri
 import PlantStatusStrip, { PlantStatusStripSkeleton } from "@/components/dashboard/PlantStatusStrip";
 import type { MetricInterval } from "@/interfaces/Dashboard";
 import {
+  formatBucket,
   formatClock,
   intervalLabel,
   isInterval,
@@ -22,6 +23,8 @@ import { ApiError } from "@/services/apiError";
 import { getAggregatedMetrics } from "@/services/dashboardService";
 import { usePlantSummary } from "@/hooks/use-plant-summary";
 import StaleNotice from "@/components/monitoring/StaleNotice";
+import { useNow } from "@/hooks/use-now";
+import { isTrendOld } from "@/lib/staleness";
 import { getMachinesByPlant } from "@/services/machineApiService";
 import { getPlants } from "@/services/plantService";
 
@@ -133,6 +136,9 @@ export default function Dashboard() {
   };
 
   const periodLabel = PERIODS[period].label;
+  const now = useNow();
+  const latestBucket = metricsQuery.data?.series.at(-1)?.timestamp;
+  const trendOld = isTrendOld(latestBucket, interval, now);
 
   const renderContent = () => {
     if (plantsQuery.isPending) {
@@ -233,6 +239,13 @@ export default function Dashboard() {
               {machine ? `Showing ${machine.name} only.` : "Showing all machines of the plant."} Times in your local time (
               {timeZoneLabel()}).
             </p>
+            {trendOld && latestBucket && (
+              <p role="status" className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                No new telemetry since {formatBucket(latestBucket, interval)}. The machines or the IoT gateway may have
+                stopped sending.
+              </p>
+            )}
           </div>
 
           {metricsQuery.isPending ? (
