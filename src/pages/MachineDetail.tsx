@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellOff, ChevronRight, LayoutDashboard, Map as MapIcon, PlugZap } from "lucide-react";
+import { AlertTriangle, BellOff, ChevronRight, Clock, LayoutDashboard, Map as MapIcon, PlugZap } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import AlertList from "@/components/alerts/AlertList";
 import { Skeleton, StateMessage, stateActionClassName } from "@/components/dashboard/DashboardStates";
 import { Segmented } from "@/components/dashboard/FilterControls";
 import MetricChartPanel from "@/components/dashboard/MetricChartPanel";
 import AppHeader from "@/components/layout/AppHeader";
-import { retryServerErrors, useMachineEvents, useResolveAlert } from "@/hooks/use-alerts";
+import { ALERTS_REFRESH_MS, retryServerErrors, useMachineEvents, useResolveAlert } from "@/hooks/use-alerts";
+import StaleNotice from "@/components/monitoring/StaleNotice";
+import { useNow } from "@/hooks/use-now";
+import { isReadingOld } from "@/lib/staleness";
 import {
   compareAlerts,
   formatDateTime,
@@ -72,6 +75,7 @@ export default function MachineDetail() {
   });
   const eventsQuery = useMachineEvents(machine ? machineId : "");
   const { resolve, resolvingId } = useResolveAlert();
+  const now = useNow();
 
   const events = [...(eventsQuery.data ?? [])].sort(compareAlerts);
   const openCount = events.filter(isOpen).length;
@@ -173,13 +177,24 @@ export default function MachineDetail() {
           </div>
         </div>
 
+        <StaleNotice
+          updatedAt={eventsQuery.dataUpdatedAt}
+          intervalMs={ALERTS_REFRESH_MS}
+          failed={(eventsQuery.isError && eventsQuery.data !== undefined) || (trendQuery.isError && trendQuery.data !== undefined)}
+          onRetry={() => {
+            void eventsQuery.refetch();
+            void trendQuery.refetch();
+            void readingsQuery.refetch();
+          }}
+        />
+
         <section aria-labelledby="readings-heading" className="flex flex-col gap-3">
           <h2 id="readings-heading" className="text-lg font-semibold text-white">
             Latest readings
           </h2>
           {readingsQuery.isPending ? (
             <Skeleton className="h-24 w-full rounded-2xl" />
-          ) : readingsQuery.isError ? (
+          ) : readingsQuery.isError && !readingsQuery.data ? (
             <StateMessage
               tone="error"
               icon={<AlertTriangle className="h-6 w-6" />}
@@ -195,6 +210,7 @@ export default function MachineDetail() {
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 lg:grid-cols-4">
               {(Object.keys(METRIC_LABEL) as AlertMetric[]).map((metric) => {
                 const reading = latest[metric];
+                const old = reading ? isReadingOld(reading.timestamp, now) : false;
                 return (
                   <div key={metric} className="flex flex-col gap-1 bg-[#0F1522] px-4 py-4">
                     <dt className="text-xs font-medium text-gray-400">{METRIC_LABEL[metric]}</dt>
@@ -203,10 +219,12 @@ export default function MachineDetail() {
                         {reading ? formatNumber(reading.value, READING_DIGITS[metric]) : "—"}
                         {reading && <span className="ml-1 text-sm font-medium text-gray-400">{METRIC_UNIT[metric]}</span>}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className={cn("text-xs", old ? "flex items-center gap-1 font-medium text-amber-300" : "text-gray-400")}>
+                        {old && <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                         {reading ? (
                           <time dateTime={reading.timestamp}>
-                            {formatRelative(reading.timestamp)} · {formatDateTime(reading.timestamp)}
+                            {old ? `No new reading for ${formatRelative(reading.timestamp, now).replace(" ago", "")}` : formatRelative(reading.timestamp, now)} ·{" "}
+                            {formatDateTime(reading.timestamp)}
                           </time>
                         ) : (
                           "No readings yet"
