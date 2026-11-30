@@ -2,6 +2,8 @@
 # (npm ci -> lint -> test -> build), plus type checking and end-to-end tests.
 #
 # Jobs:
+# Runners are pinned to Ubuntu 24.04: ubuntu-latest moved to 26.04, where Playwright 1.58 cannot install Chromium.
+#
 #  - quality          lint, types, unit tests (Vitest) and production build
 #  - e2e-mocked       Playwright against a simulated API: the web on its own, including an unavailable backend
 #  - e2e-integration  Playwright against the real labcontrol-api (develop) started with its own docker compose.
@@ -33,7 +35,7 @@ jobs:
   quality:
     name: Lint, types, unit tests and build
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +52,7 @@ jobs:
   e2e-mocked:
     name: E2E (simulated API)
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +73,7 @@ jobs:
 
   e2e-integration:
     name: E2E (real API)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       API_REF: ${{ inputs.api_ref || 'develop' }}
