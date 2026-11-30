@@ -22,7 +22,10 @@ import { ApiError } from '@/services/apiError';
 import { Sector, Machine, Point, Tool, Selection } from '@/types/editor';
 import { findSectorAt, isPointInPolygon, samePoint, validateMachinePlacement, validateSectorPolygon } from '@/lib/geometry';
 import { normalizeMachineStatus } from '@/lib/machineStatus';
-import { usePlantEvents } from '@/hooks/use-alerts';
+import { usePlantSummary } from '@/hooks/use-plant-summary';
+
+// The bell only needs the number of open alerts: the plant summary gives it in one request
+const BELL_REFRESH_MS = 30_000;
 
 type SectorForm =
   | { mode: 'create'; points: Point[]; anchor: ScreenRect }
@@ -76,8 +79,8 @@ const BlueprintPage = () => {
   const formOpen = sectorForm !== null || machineForm !== null || deleteTarget !== null;
 
   // Open alerts of the plant for the bell in the top bar
-  const eventsQuery = usePlantEvents(plantId ?? '', loadState === 'ready' ? machines : undefined);
-  const openAlerts = eventsQuery.data?.events.filter((e) => !e.resolvedAt).length;
+  const summaryQuery = usePlantSummary(loadState === 'ready' ? (plantId ?? '') : '', BELL_REFRESH_MS);
+  const openAlerts = summaryQuery.data?.openEventsCount;
 
   useEffect(() => {
     if (!plantId) return;
