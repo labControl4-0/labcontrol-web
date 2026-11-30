@@ -154,6 +154,18 @@ describe("Alert centre", () => {
     expect(screen.getByText(/Could not read the alerts of PRS-21/)).toBeInTheDocument();
   });
 
+  it("says the alerts could not be loaded when the machine list fails, instead of loading forever", async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/machines/plant/p1") throw new ApiError(500, "The server could not process the request. Try again later.");
+      return answer(path);
+    });
+    renderAlerts();
+    // Server errors are retried twice (1 s, then 2 s) before the error shows
+    expect(await screen.findByText("Could not load the alerts", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
   it("shows the open count from the plant summary in the menu", async () => {
     openEventsCount = 5;
     renderAlerts();

@@ -223,8 +223,8 @@ export default function Alerts() {
     );
 
     let list;
-    if (machinesQuery.isPending || eventsQuery.isPending) list = <ListSkeleton />;
-    else if (machinesQuery.isError || eventsQuery.isError) {
+    // Errors first: when the machine list fails, the events query never starts and stays "pending"
+    if (machinesQuery.isError || eventsQuery.isError) {
       list = (
         <StateMessage
           tone="error"
@@ -242,6 +242,8 @@ export default function Alerts() {
           }
         />
       );
+    } else if (machinesQuery.isPending || eventsQuery.isPending) {
+      list = <ListSkeleton />;
     } else if (machines && machines.length === 0) {
       list = (
         <StateMessage
