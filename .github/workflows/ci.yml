@@ -1,10 +1,10 @@
 # Web pipeline defined in labcontrol-docs/docs/governanca/mudancas-ci.md §3.2
 # (npm ci -> lint -> test -> build), plus type checking and end-to-end tests.
 #
-# Jobs:
 # Runners are pinned to Ubuntu 24.04: ubuntu-latest moved to 26.04, where Playwright 1.58 cannot install Chromium.
 #
-#  - quality          lint, types, unit tests (Vitest) and production build
+# Jobs:
+#  - quality         lint, types, unit tests (Vitest) and production build
 #  - e2e-mocked       Playwright against a simulated API: the web on its own, including an unavailable backend
 #  - e2e-integration  Playwright against the real labcontrol-api (develop) started with its own docker compose.
 #                     It shows whether the web still works with the backend as it is today; a failure here may
