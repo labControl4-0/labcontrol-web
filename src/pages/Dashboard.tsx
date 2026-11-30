@@ -19,7 +19,8 @@ import {
 } from "@/lib/dashboardFormat";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/services/apiError";
-import { getAggregatedMetrics, getPlantSummary } from "@/services/dashboardService";
+import { getAggregatedMetrics } from "@/services/dashboardService";
+import { usePlantSummary } from "@/hooks/use-plant-summary";
 import { getMachinesByPlant } from "@/services/machineApiService";
 import { getPlants } from "@/services/plantService";
 
@@ -113,13 +114,7 @@ export default function Dashboard() {
   const machines = machinesQuery.data ?? [];
   const machine = machines.find((item) => item.id === params.get("machine")) ?? null;
 
-  const summaryQuery = useQuery({
-    queryKey: ["dashboard-summary", plantId],
-    queryFn: () => getPlantSummary(plantId),
-    enabled: Boolean(plantId),
-    refetchInterval: REFRESH_MS,
-    retry,
-  });
+  const summaryQuery = usePlantSummary(plantId, REFRESH_MS);
 
   const metricsQuery = useQuery({
     queryKey: ["dashboard-metrics", plantId, machine?.id ?? null, period, interval],
