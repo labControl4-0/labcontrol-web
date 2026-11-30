@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BellOff, CheckCircle2, Factory, RefreshCw, Wrench } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -63,8 +63,20 @@ export default function Alerts() {
     retry: retryServerErrors,
   });
   const machines = machinesQuery.data;
-  const eventsQuery = usePlantEvents(plantId, machines);
+  // The full list costs one request per machine: it is read once and again only when the
+  // plant summary reports a different number of open alerts (a new alert or a resolution,
+  // here or in the mobile app), on window focus and on "Refresh"
+  const eventsQuery = usePlantEvents(plantId, machines, false);
   const summaryQuery = usePlantSummary(plantId, SUMMARY_REFRESH_MS);
+  const openCount = summaryQuery.data?.openEventsCount;
+  const lastSeen = useRef<{ plantId: string; count: number } | null>(null);
+  const refetchEvents = eventsQuery.refetch;
+  useEffect(() => {
+    if (openCount === undefined) return;
+    const previous = lastSeen.current;
+    lastSeen.current = { plantId, count: openCount };
+    if (previous && previous.plantId === plantId && previous.count !== openCount) void refetchEvents();
+  }, [plantId, openCount, refetchEvents]);
   const { resolve, resolvingId } = useResolveAlert();
 
   const statusParam = params.get("status");
@@ -94,8 +106,12 @@ export default function Alerts() {
     machineHref: `/plants/${plantId}/machines/${event.machineId}`,
   }));
 
-  const refreshing = eventsQuery.isFetching;
-  const refresh = () => void eventsQuery.refetch();
+  const refreshing = eventsQuery.isFetching || summaryQuery.isFetching;
+  const refresh = () => {
+    void summaryQuery.refetch();
+    void eventsQuery.refetch();
+  };
+  const updatedAt = Math.max(eventsQuery.dataUpdatedAt, summaryQuery.dataUpdatedAt);
   const failed = eventsQuery.data?.failedMachines ?? [];
 
   const renderContent = () => {
@@ -296,7 +312,8 @@ export default function Alerts() {
               <span className="text-sm font-normal text-gray-400">· {filtered.length}</span>
             </h2>
             <p className="text-xs text-gray-400">
-              Same events the mobile app receives. Updates every 30 seconds. Times in your local time ({timeZoneLabel()}).
+              Same events the mobile app receives. Checks for new or resolved alerts every 15 seconds. Times in your
+              local time ({timeZoneLabel()}).
             </p>
           </div>
           {list}
@@ -314,9 +331,9 @@ export default function Alerts() {
         actions={
           plant && (
             <>
-              {eventsQuery.dataUpdatedAt > 0 && (
+              {updatedAt > 0 && (
                 <span className="text-xs text-gray-400" aria-live="polite">
-                  Updated {formatClock(new Date(eventsQuery.dataUpdatedAt))}
+                  Updated {formatClock(new Date(updatedAt))}
                 </span>
               )}
               <button

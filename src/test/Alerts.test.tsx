@@ -64,9 +64,11 @@ beforeEach(() => {
 
 afterEach(() => vi.clearAllMocks());
 
+let client: QueryClient;
+
 const renderAlerts = (path = "/alerts?plant=p1") =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={(client = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <MemoryRouter initialEntries={[path]}>
         <Alerts />
       </MemoryRouter>
@@ -152,6 +154,26 @@ describe("Alert centre", () => {
     renderAlerts();
     await screen.findByText("Temperature above limit");
     await waitFor(() => expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent("Alerts5 open"));
+  });
+
+  it("reads every machine again only when the plant summary reports a different open count", async () => {
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent("Alerts2 open"));
+    const afterLoad = eventCalls();
+    expect(afterLoad).toBe(2);
+
+    // Summary checked again with the same count: the list is not read again
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(eventCalls()).toBe(afterLoad);
+
+    // A new alert arrives (e.g. from telemetry): the count changes and the list is read again
+    const newAlert = { ...telemetryAlert, id: "e0e0e0e0-0000-4000-8000-000000000009", message: "New one: 95.0°C (Limite: 80°C)" };
+    eventsByMachine = { m1: [newAlert, telemetryAlert, resolvedNote], m2: [failureReport] };
+    openEventsCount = 3;
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    await waitFor(() => expect(rowOf(newAlert)).not.toBeNull());
+    expect(eventCalls()).toBe(afterLoad + 2);
   });
 
   it("says when there is nothing open", async () => {

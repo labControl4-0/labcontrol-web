@@ -12,12 +12,18 @@ export const ALERTS_REFRESH_MS = 30_000;
 export const retryServerErrors = (failureCount: number, error: unknown) =>
   !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2;
 
-export const usePlantEvents = (plantId: string, machines: Machine[] | undefined) =>
+// Reading the events of a plant costs one request per machine, so callers decide when to refresh:
+// pass false to read them only on demand (see the alerts page, which watches the plant summary)
+export const usePlantEvents = (
+  plantId: string,
+  machines: Machine[] | undefined,
+  refetchInterval: number | false = ALERTS_REFRESH_MS,
+) =>
   useQuery({
     queryKey: ["plant-events", plantId, machines?.map((m) => m.id).join(",") ?? ""],
     queryFn: () => getPlantEvents(machines ?? []),
     enabled: Boolean(plantId) && machines !== undefined,
-    refetchInterval: ALERTS_REFRESH_MS,
+    refetchInterval,
     retry: retryServerErrors,
   });
 
