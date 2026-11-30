@@ -20,7 +20,10 @@ const MachineDetail = lazy(() => import("./pages/MachineDetail.tsx"));
 
 const pageFallback = <div className="min-h-screen bg-[#0B0F19]" aria-busy="true" aria-label="Loading page" />;
 
-const queryClient = new QueryClient();
+// Data younger than 30 s is reused when another screen asks for it (plants, machines, summary),
+// so moving between dashboard, alerts and machine pages does not download the same lists again.
+// Each screen still sets its own refresh interval, and polling stops when the screen closes.
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
 
 const App = () => (
   <QueryClientProvider client={queryClient}>

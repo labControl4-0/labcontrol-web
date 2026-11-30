@@ -41,12 +41,17 @@ const resolvedNote: MachineEvent = {
 };
 
 let eventsByMachine: Record<string, MachineEvent[] | Error>;
+let openEventsCount: number;
+
+const eventCalls = () => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).startsWith("/machine-events/")).length;
 
 beforeEach(() => {
   eventsByMachine = { m1: [telemetryAlert, resolvedNote], m2: [failureReport] };
+  openEventsCount = 2;
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/plants") return [{ id: "p1", name: "Synthetic plant", description: "", widthUnits: 60, heightUnits: 30, scale: 1.5 }];
     if (path === "/machines/plant/p1") return [apiMachine("m1", "CNC-11"), apiMachine("m2", "PRS-21")];
+    if (path === "/dashboard/plants/p1/summary") return { plantId: "p1", openEventsCount };
     const match = path.match(/^\/machine-events\/machine\/(.+)$/);
     if (match) {
       const result = eventsByMachine[match[1]] ?? [];
@@ -59,9 +64,11 @@ beforeEach(() => {
 
 afterEach(() => vi.clearAllMocks());
 
+let client: QueryClient;
+
 const renderAlerts = (path = "/alerts?plant=p1") =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={(client = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
       <MemoryRouter initialEntries={[path]}>
         <Alerts />
       </MemoryRouter>
@@ -103,11 +110,16 @@ describe("Alert centre", () => {
     expect(dialog).toHaveTextContent("on the web and in the mobile app");
     expect(api.patch).not.toHaveBeenCalled();
 
+    const callsBeforeResolve = eventCalls();
     fireEvent.click(within(dialog).getByRole("button", { name: "Resolve alert" }));
     // Same route the mobile app calls
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/machine-events/${telemetryAlert.id}/resolve`));
     await waitFor(() => expect(rowOf(telemetryAlert)).toBeNull());
     expect(screen.getByRole("button", { name: "Open (1)" })).toBeInTheDocument();
+    // The summary is adjusted locally, so the next check does not read every machine again
+    openEventsCount = 1;
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(eventCalls()).toBe(callsBeforeResolve);
   });
 
   it("keeps the alert open when the API refuses the resolution", async () => {
@@ -140,6 +152,44 @@ describe("Alert centre", () => {
     renderAlerts();
     await screen.findByText("Temperature above limit");
     expect(screen.getByText(/Could not read the alerts of PRS-21/)).toBeInTheDocument();
+  });
+
+  it("shows the open count from the plant summary in the menu", async () => {
+    openEventsCount = 5;
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent("Alerts5 open"));
+  });
+
+  it("reads every machine again only when the plant summary reports a different open count", async () => {
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent("Alerts2 open"));
+    const afterLoad = eventCalls();
+    expect(afterLoad).toBe(2);
+
+    // Summary checked again with the same count: the list is not read again
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(eventCalls()).toBe(afterLoad);
+
+    // A new alert arrives (e.g. from telemetry): the count changes and the list is read again
+    const newAlert = { ...telemetryAlert, id: "e0e0e0e0-0000-4000-8000-000000000009", message: "New one: 95.0°C (Limite: 80°C)" };
+    eventsByMachine = { m1: [newAlert, telemetryAlert, resolvedNote], m2: [failureReport] };
+    openEventsCount = 3;
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    await waitFor(() => expect(rowOf(newAlert)).not.toBeNull());
+    expect(eventCalls()).toBe(afterLoad + 2);
+  });
+
+  it("keeps the list and says so when checking for changes fails", async () => {
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    vi.mocked(api.get).mockImplementation(async () => {
+      throw new ApiError(500, "The server could not process the request. Try again later.");
+    });
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(await screen.findByText(/The last update failed/)).toBeInTheDocument();
+    expect(screen.getByText("Temperature above limit")).toBeInTheDocument();
   });
 
   it("says when there is nothing open", async () => {

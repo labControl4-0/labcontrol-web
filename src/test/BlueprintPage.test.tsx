@@ -25,11 +25,9 @@ vi.mock("@/services/machineApiService", async (importOriginal) => ({
   updateMachineApi: vi.fn(),
   deleteMachine: vi.fn(),
 }));
-vi.mock("@/services/machineEventService", () => ({
-  getPlantEvents: vi.fn().mockResolvedValue({ events: [], failedMachines: [] }),
-  getEventsByMachine: vi.fn(),
-  resolveEvent: vi.fn(),
-  getMetricsByMachine: vi.fn(),
+vi.mock("@/services/dashboardService", () => ({
+  getPlantSummary: vi.fn().mockResolvedValue({ plantId: "p1", openEventsCount: 3 }),
+  getAggregatedMetrics: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -325,6 +323,14 @@ describe("BlueprintPage editor flow", () => {
     });
     expect(wheel.defaultPrevented).toBe(true);
     expect(screen.getByRole("button", { name: /Reset to 100%/ }).textContent).not.toBe(before);
+  });
+
+  it("counts open alerts on the bell from the plant summary, in one request", async () => {
+    const { getPlantSummary } = await import("@/services/dashboardService");
+    await renderEditor();
+    expect(await screen.findByRole("link", { name: "Alerts, 3 open" })).toHaveAttribute("href", "/alerts?plant=p1");
+    expect(getPlantSummary).toHaveBeenCalledTimes(1);
+    expect(getPlantSummary).toHaveBeenCalledWith("p1");
   });
 
   it("shows an error with a way back when the plant cannot be loaded", async () => {

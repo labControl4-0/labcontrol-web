@@ -103,6 +103,20 @@ describe("Dashboard", () => {
     expect(getPlants).toHaveBeenCalledTimes(4);
   });
 
+  it("flags trends whose latest point is old, and not fresh ones", async () => {
+    // The fixture's points are from 28 Nov: more than two hours behind
+    renderDashboard();
+    expect(await screen.findByText(/No new telemetry since/)).toBeInTheDocument();
+  });
+
+  it("does not flag trends that are up to date", async () => {
+    const lastHour = new Date(Date.now() - 30 * 60_000).toISOString();
+    vi.mocked(getAggregatedMetrics).mockResolvedValue({ ...METRICS, series: [point(lastHour, 65)] });
+    renderDashboard();
+    await screen.findAllByRole("button", { name: /View as table/ });
+    expect(screen.queryByText(/No new telemetry since/)).not.toBeInTheDocument();
+  });
+
   it("shows the plant status with units and the 24-hour window", async () => {
     renderDashboard();
 

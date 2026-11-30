@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BellOff, CheckCircle2, Factory, RefreshCw, Wrench } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -7,6 +7,8 @@ import { Skeleton, StateMessage, stateActionClassName } from "@/components/dashb
 import { FilterSelect, Segmented } from "@/components/dashboard/FilterControls";
 import AppHeader from "@/components/layout/AppHeader";
 import { retryServerErrors, usePlantEvents, useResolveAlert } from "@/hooks/use-alerts";
+import { usePlantSummary } from "@/hooks/use-plant-summary";
+import StaleNotice from "@/components/monitoring/StaleNotice";
 import { alertSeverity, compareAlerts, isOpen, SEVERITY_LABEL, SEVERITY_ORDER, type AlertSeverity } from "@/lib/alerts";
 import { formatClock, timeZoneLabel } from "@/lib/dashboardFormat";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,8 @@ type StatusFilter = "open" | "resolved" | "all";
 type SeverityFilter = AlertSeverity | "all";
 
 const PAGE_SIZE = 50;
+// One cheap request: the plant summary carries the number of open alerts
+const SUMMARY_REFRESH_MS = 15_000;
 
 const isStatus = (value: string | null): value is StatusFilter => value === "open" || value === "resolved" || value === "all";
 const isSeverity = (value: string | null): value is SeverityFilter =>
@@ -60,7 +64,23 @@ export default function Alerts() {
     retry: retryServerErrors,
   });
   const machines = machinesQuery.data;
-  const eventsQuery = usePlantEvents(plantId, machines);
+  // The full list costs one request per machine: it is read once and again only when the
+  // plant summary (one request) disagrees with it, which happens when an alert is raised or
+  // resolved elsewhere (telemetry, the mobile app); also on window focus and on "Refresh"
+  const eventsQuery = usePlantEvents(plantId, machines, false);
+  const summaryQuery = usePlantSummary(plantId, SUMMARY_REFRESH_MS);
+  const openCount = summaryQuery.data?.openEventsCount;
+  const listOpenCount = eventsQuery.data?.events.filter(isOpen).length;
+  const listIncomplete = (eventsQuery.data?.failedMachines.length ?? 0) > 0;
+  const listBusy = eventsQuery.isFetching;
+  const refetchEvents = eventsQuery.refetch;
+  // Checked each time the summary arrives. A resolution made on this screen already updated both,
+  // so it does not trigger a reload; an incomplete list waits for "Try again" instead of looping
+  useEffect(() => {
+    if (openCount === undefined || listOpenCount === undefined || listBusy || listIncomplete) return;
+    if (openCount !== listOpenCount) void refetchEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryQuery.dataUpdatedAt]);
   const { resolve, resolvingId } = useResolveAlert();
 
   const statusParam = params.get("status");
@@ -90,8 +110,12 @@ export default function Alerts() {
     machineHref: `/plants/${plantId}/machines/${event.machineId}`,
   }));
 
-  const refreshing = eventsQuery.isFetching;
-  const refresh = () => void eventsQuery.refetch();
+  const refreshing = eventsQuery.isFetching || summaryQuery.isFetching;
+  const refresh = () => {
+    void summaryQuery.refetch();
+    void eventsQuery.refetch();
+  };
+  const updatedAt = Math.max(eventsQuery.dataUpdatedAt, summaryQuery.dataUpdatedAt);
   const failed = eventsQuery.data?.failedMachines ?? [];
 
   const renderContent = () => {
@@ -276,6 +300,12 @@ export default function Alerts() {
       <>
         {filters}
         {summary}
+        <StaleNotice
+          updatedAt={summaryQuery.dataUpdatedAt}
+          intervalMs={SUMMARY_REFRESH_MS}
+          failed={summaryQuery.isError && summaryQuery.data !== undefined}
+          onRetry={refresh}
+        />
         {failed.length > 0 && (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3 text-sm text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -292,7 +322,8 @@ export default function Alerts() {
               <span className="text-sm font-normal text-gray-400">· {filtered.length}</span>
             </h2>
             <p className="text-xs text-gray-400">
-              Same events the mobile app receives. Updates every 30 seconds. Times in your local time ({timeZoneLabel()}).
+              Same events the mobile app receives. Checks for new or resolved alerts every 15 seconds. Times in your
+              local time ({timeZoneLabel()}).
             </p>
           </div>
           {list}
@@ -306,13 +337,13 @@ export default function Alerts() {
       <AppHeader
         current="alerts"
         plantId={plantId || undefined}
-        openAlerts={eventsQuery.data ? openEvents.length : undefined}
+        openAlerts={summaryQuery.data?.openEventsCount ?? (eventsQuery.data ? openEvents.length : undefined)}
         actions={
           plant && (
             <>
-              {eventsQuery.dataUpdatedAt > 0 && (
+              {updatedAt > 0 && (
                 <span className="text-xs text-gray-400" aria-live="polite">
-                  Updated {formatClock(new Date(eventsQuery.dataUpdatedAt))}
+                  Updated {formatClock(new Date(updatedAt))}
                 </span>
               )}
               <button
