@@ -71,3 +71,19 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+
+## Tests and CI
+
+| Command | What it checks | Needs |
+|---|---|---|
+| `npm run lint` | ESLint | nothing |
+| `npm run typecheck` | TypeScript in the app, the configs and the e2e tests | nothing |
+| `npm test` | Unit and screen tests (Vitest + Testing Library, `src/test/`) | nothing |
+| `npm run test:e2e` | Playwright against a simulated API (`e2e/mocked/`): sign-in, session, backend unavailable | Chrome |
+| `npm run test:e2e:integration` | Playwright against the real API (`e2e/integration/`): sign-up, isolation between users, floor plan editor, MQTT alerts | `labcontrol-api` running with `docker compose` (API on 8080, Mosquitto container `labcontrol_mosquitto`) |
+
+The e2e tests build the app and serve it on port 8082. Every integration test creates its own synthetic users and plant through the API and deletes the plant at the end, so no stored credentials are needed and existing data is not touched (the synthetic users stay in the database).
+
+Optional variables: `BASE_URL` (test a site that is already running or published, e.g. after a deploy), `E2E_API_URL` (default `http://localhost:8080/api`), `E2E_PORT`, `E2E_MQTT_CONTAINER`.
+
+The same checks run on GitHub Actions (`.github/workflows/ci.yml`) for every pull request and every push to `main` and `develop`; the integration job also runs every night against the `develop` branch of the API.
