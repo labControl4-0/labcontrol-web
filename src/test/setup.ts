@@ -22,3 +22,6 @@ class ResizeObserverStub {
 }
 
 Object.defineProperty(window, "ResizeObserver", { writable: true, value: ResizeObserverStub });
+
+// jsdom has no canvas; the sign-in plant views skip drawing when there is no 2D context
+Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { writable: true, value: () => null });
