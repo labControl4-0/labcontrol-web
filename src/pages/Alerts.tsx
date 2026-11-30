@@ -8,6 +8,7 @@ import { FilterSelect, Segmented } from "@/components/dashboard/FilterControls";
 import AppHeader from "@/components/layout/AppHeader";
 import { retryServerErrors, usePlantEvents, useResolveAlert } from "@/hooks/use-alerts";
 import { usePlantSummary } from "@/hooks/use-plant-summary";
+import StaleNotice from "@/components/monitoring/StaleNotice";
 import { alertSeverity, compareAlerts, isOpen, SEVERITY_LABEL, SEVERITY_ORDER, type AlertSeverity } from "@/lib/alerts";
 import { formatClock, timeZoneLabel } from "@/lib/dashboardFormat";
 import { cn } from "@/lib/utils";
@@ -299,6 +300,12 @@ export default function Alerts() {
       <>
         {filters}
         {summary}
+        <StaleNotice
+          updatedAt={summaryQuery.dataUpdatedAt}
+          intervalMs={SUMMARY_REFRESH_MS}
+          failed={summaryQuery.isError && summaryQuery.data !== undefined}
+          onRetry={refresh}
+        />
         {failed.length > 0 && (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3 text-sm text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
