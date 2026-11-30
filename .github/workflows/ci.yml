@@ -1,0 +1,124 @@
+# Web pipeline defined in labcontrol-docs/docs/governanca/mudancas-ci.md §3.2
+# (npm ci -> lint -> test -> build), plus type checking and end-to-end tests.
+#
+# Jobs:
+#  - quality          lint, types, unit tests (Vitest) and production build
+#  - e2e-mocked       Playwright against a simulated API: the web on its own, including an unavailable backend
+#  - e2e-integration  Playwright against the real labcontrol-api (develop) started with its own docker compose.
+#                     It shows whether the web still works with the backend as it is today; a failure here may
+#                     come from the backend, so it is meant to inform rather than block merges.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  schedule:
+    # Every night at 06:00 UTC (03:00 in Brasília): integration with the latest backend
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      api_ref:
+        description: "labcontrol-api branch, tag or commit to test against"
+        default: develop
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, types, unit tests and build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  e2e-mocked:
+    name: E2E (simulated API)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Keep the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mocked-report
+          path: playwright-report
+          retention-days: 7
+
+  e2e-integration:
+    name: E2E (real API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      API_REF: ${{ inputs.api_ref || 'develop' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get labcontrol-api (${{ env.API_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: labControl4-0/labcontrol-api
+          ref: ${{ env.API_REF }}
+          path: labcontrol-api
+
+      # The backend is used exactly as its repository ships it. No secrets are needed:
+      # the Gemini key only serves the chat, which the web does not use.
+      - name: Start API, PostgreSQL and Mosquitto
+        working-directory: labcontrol-api
+        run: |
+          docker network create labcontrol-network
+          docker compose up -d --build
+
+      - name: Wait for the API
+        run: |
+          for attempt in $(seq 1 60); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/plants || true)
+            if [ "$status" = "401" ]; then echo "API is up"; exit 0; fi
+            sleep 3
+          done
+          echo "API did not start"
+          docker compose -f labcontrol-api/docker-compose.yml logs --tail=100
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:integration
+
+      - name: Backend logs
+        if: failure()
+        run: docker compose -f labcontrol-api/docker-compose.yml logs --tail=200
+      - name: Keep the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-integration-report
+          path: playwright-report
+          retention-days: 7
