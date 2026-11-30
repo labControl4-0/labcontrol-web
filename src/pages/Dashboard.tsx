@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { ApiError } from "@/services/apiError";
 import { getAggregatedMetrics } from "@/services/dashboardService";
 import { usePlantSummary } from "@/hooks/use-plant-summary";
+import StaleNotice from "@/components/monitoring/StaleNotice";
 import { getMachinesByPlant } from "@/services/machineApiService";
 import { getPlants } from "@/services/plantService";
 
@@ -190,13 +191,20 @@ export default function Dashboard() {
           onIntervalChange={(value) => updateParams({ interval: value })}
         />
 
+        <StaleNotice
+          updatedAt={updatedAt}
+          intervalMs={REFRESH_MS}
+          failed={(summaryQuery.isError && summaryQuery.data !== undefined) || (metricsQuery.isError && metricsQuery.data !== undefined)}
+          onRetry={refresh}
+        />
+
         <section aria-labelledby="status-heading" className="flex flex-col gap-3">
           <h2 id="status-heading" className="text-lg font-semibold text-white">
             Plant status <span className="text-sm font-normal text-gray-400">· last 24 hours, whole plant</span>
           </h2>
           {summaryQuery.isPending ? (
             <PlantStatusStripSkeleton />
-          ) : summaryQuery.isError ? (
+          ) : summaryQuery.isError && !summaryQuery.data ? (
             <StateMessage
               tone="error"
               icon={<AlertTriangle className="h-6 w-6" />}
@@ -229,7 +237,7 @@ export default function Dashboard() {
 
           {metricsQuery.isPending ? (
             <ChartGridSkeleton />
-          ) : metricsQuery.isError ? (
+          ) : metricsQuery.isError && !metricsQuery.data ? (
             <StateMessage
               tone="error"
               icon={<AlertTriangle className="h-6 w-6" />}
