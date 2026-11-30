@@ -181,6 +181,17 @@ describe("Alert centre", () => {
     expect(eventCalls()).toBe(afterLoad + 2);
   });
 
+  it("keeps the list and says so when checking for changes fails", async () => {
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    vi.mocked(api.get).mockImplementation(async () => {
+      throw new ApiError(500, "The server could not process the request. Try again later.");
+    });
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(await screen.findByText(/The last update failed/)).toBeInTheDocument();
+    expect(screen.getByText("Temperature above limit")).toBeInTheDocument();
+  });
+
   it("says when there is nothing open", async () => {
     eventsByMachine = { m1: [resolvedNote], m2: [] };
     renderAlerts();
