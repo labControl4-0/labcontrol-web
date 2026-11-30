@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { MachineEvent } from "@/interfaces/MachineEvent";
+import type { PlantSummary } from "@/interfaces/Dashboard";
 import { ApiError } from "@/services/apiError";
 import { getEventsByMachine, getPlantEvents, resolveEvent, type PlantEvents } from "@/services/machineEventService";
 import type { Machine } from "@/types/editor";
@@ -53,7 +54,14 @@ export const useResolveAlert = () => {
       queryClient.setQueriesData<MachineEvent[]>({ queryKey: ["machine-events", event.machineId] }, (data) =>
         data?.map(patch),
       );
-      void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      // Keep the cached plant summary in step, so screens that compare it with their list do not
+      // read every machine again for a change they already show
+      queryClient.getQueriesData<Machine[]>({ queryKey: ["machines"] }).forEach(([key, list]) => {
+        if (!list?.some((m) => m.id === event.machineId)) return;
+        queryClient.setQueryData<PlantSummary>(["dashboard-summary", key[1]], (summary) =>
+          summary ? { ...summary, openEventsCount: Math.max(0, summary.openEventsCount - 1) } : summary,
+        );
+      });
       toast.success("Alert resolved.", { description: "It now shows as resolved on the web and in the mobile app." });
     },
     onError: (error) => toast.error("Could not resolve the alert.", { description: messageOf(error) }),

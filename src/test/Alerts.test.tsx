@@ -110,11 +110,16 @@ describe("Alert centre", () => {
     expect(dialog).toHaveTextContent("on the web and in the mobile app");
     expect(api.patch).not.toHaveBeenCalled();
 
+    const callsBeforeResolve = eventCalls();
     fireEvent.click(within(dialog).getByRole("button", { name: "Resolve alert" }));
     // Same route the mobile app calls
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/machine-events/${telemetryAlert.id}/resolve`));
     await waitFor(() => expect(rowOf(telemetryAlert)).toBeNull());
     expect(screen.getByRole("button", { name: "Open (1)" })).toBeInTheDocument();
+    // The summary is adjusted locally, so the next check does not read every machine again
+    openEventsCount = 1;
+    await client.refetchQueries({ queryKey: ["dashboard-summary", "p1"] });
+    expect(eventCalls()).toBe(callsBeforeResolve);
   });
 
   it("keeps the alert open when the API refuses the resolution", async () => {

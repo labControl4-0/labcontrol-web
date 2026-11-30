@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BellOff, CheckCircle2, Factory, RefreshCw, Wrench } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -64,19 +64,22 @@ export default function Alerts() {
   });
   const machines = machinesQuery.data;
   // The full list costs one request per machine: it is read once and again only when the
-  // plant summary reports a different number of open alerts (a new alert or a resolution,
-  // here or in the mobile app), on window focus and on "Refresh"
+  // plant summary (one request) disagrees with it, which happens when an alert is raised or
+  // resolved elsewhere (telemetry, the mobile app); also on window focus and on "Refresh"
   const eventsQuery = usePlantEvents(plantId, machines, false);
   const summaryQuery = usePlantSummary(plantId, SUMMARY_REFRESH_MS);
   const openCount = summaryQuery.data?.openEventsCount;
-  const lastSeen = useRef<{ plantId: string; count: number } | null>(null);
+  const listOpenCount = eventsQuery.data?.events.filter(isOpen).length;
+  const listIncomplete = (eventsQuery.data?.failedMachines.length ?? 0) > 0;
+  const listBusy = eventsQuery.isFetching;
   const refetchEvents = eventsQuery.refetch;
+  // Checked each time the summary arrives. A resolution made on this screen already updated both,
+  // so it does not trigger a reload; an incomplete list waits for "Try again" instead of looping
   useEffect(() => {
-    if (openCount === undefined) return;
-    const previous = lastSeen.current;
-    lastSeen.current = { plantId, count: openCount };
-    if (previous && previous.plantId === plantId && previous.count !== openCount) void refetchEvents();
-  }, [plantId, openCount, refetchEvents]);
+    if (openCount === undefined || listOpenCount === undefined || listBusy || listIncomplete) return;
+    if (openCount !== listOpenCount) void refetchEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryQuery.dataUpdatedAt]);
   const { resolve, resolvingId } = useResolveAlert();
 
   const statusParam = params.get("status");
