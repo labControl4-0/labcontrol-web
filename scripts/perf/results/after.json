@@ -1,0 +1,81 @@
+{
+  "label": "after",
+  "web": "http://localhost:3000",
+  "plant": "Metalworks Plant (synthetic)",
+  "machines": 20,
+  "minutes": 5,
+  "date": "2026-11-30T17:49:07.754Z",
+  "screens": {
+    "dashboard": {
+      "name": "Dashboard",
+      "load": {
+        "readyMs": 568,
+        "lcpMs": 488,
+        "requests": 4,
+        "kb": 13.7
+      },
+      "steady": {
+        "requestsPerMinute": 2,
+        "kbPerMinute": 5.9
+      },
+      "hiddenPolling": 0,
+      "afterLeavePolling": 0
+    },
+    "alerts": {
+      "name": "Alerts",
+      "load": {
+        "readyMs": 495,
+        "lcpMs": 356,
+        "requests": 23,
+        "kb": 12.5
+      },
+      "steady": {
+        "requestsPerMinute": 4,
+        "kbPerMinute": 1.5
+      },
+      "hiddenPolling": 0,
+      "afterLeavePolling": 0
+    },
+    "editor": {
+      "name": "Floor plan editor",
+      "load": {
+        "readyMs": 383,
+        "lcpMs": 464,
+        "requests": 4,
+        "kb": 8.8
+      },
+      "steady": {
+        "requestsPerMinute": 2,
+        "kbPerMinute": 0.7
+      },
+      "hiddenPolling": 0,
+      "afterLeavePolling": 0
+    },
+    "machine": {
+      "name": "Machine page",
+      "load": {
+        "readyMs": 452,
+        "lcpMs": 420,
+        "requests": 6,
+        "kb": 103.2
+      },
+      "steady": {
+        "requestsPerMinute": 3.2,
+        "kbPerMinute": 24.3
+      },
+      "hiddenPolling": 0,
+      "afterLeavePolling": 0
+    }
+  },
+  "alertToScreenMs": [
+    15215,
+    14926,
+    15001
+  ],
+  "apiLatency": {
+    "samples": 220,
+    "p50": 12,
+    "p95": 46,
+    "max": 67
+  }
+}
