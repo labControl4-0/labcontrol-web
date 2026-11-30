@@ -7,6 +7,7 @@ import { Skeleton, StateMessage, stateActionClassName } from "@/components/dashb
 import { FilterSelect, Segmented } from "@/components/dashboard/FilterControls";
 import AppHeader from "@/components/layout/AppHeader";
 import { retryServerErrors, usePlantEvents, useResolveAlert } from "@/hooks/use-alerts";
+import { usePlantSummary } from "@/hooks/use-plant-summary";
 import { alertSeverity, compareAlerts, isOpen, SEVERITY_LABEL, SEVERITY_ORDER, type AlertSeverity } from "@/lib/alerts";
 import { formatClock, timeZoneLabel } from "@/lib/dashboardFormat";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,8 @@ type StatusFilter = "open" | "resolved" | "all";
 type SeverityFilter = AlertSeverity | "all";
 
 const PAGE_SIZE = 50;
+// One cheap request: the plant summary carries the number of open alerts
+const SUMMARY_REFRESH_MS = 15_000;
 
 const isStatus = (value: string | null): value is StatusFilter => value === "open" || value === "resolved" || value === "all";
 const isSeverity = (value: string | null): value is SeverityFilter =>
@@ -61,6 +64,7 @@ export default function Alerts() {
   });
   const machines = machinesQuery.data;
   const eventsQuery = usePlantEvents(plantId, machines);
+  const summaryQuery = usePlantSummary(plantId, SUMMARY_REFRESH_MS);
   const { resolve, resolvingId } = useResolveAlert();
 
   const statusParam = params.get("status");
@@ -306,7 +310,7 @@ export default function Alerts() {
       <AppHeader
         current="alerts"
         plantId={plantId || undefined}
-        openAlerts={eventsQuery.data ? openEvents.length : undefined}
+        openAlerts={summaryQuery.data?.openEventsCount ?? (eventsQuery.data ? openEvents.length : undefined)}
         actions={
           plant && (
             <>

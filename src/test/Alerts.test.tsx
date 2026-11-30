@@ -41,12 +41,17 @@ const resolvedNote: MachineEvent = {
 };
 
 let eventsByMachine: Record<string, MachineEvent[] | Error>;
+let openEventsCount: number;
+
+const eventCalls = () => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).startsWith("/machine-events/")).length;
 
 beforeEach(() => {
   eventsByMachine = { m1: [telemetryAlert, resolvedNote], m2: [failureReport] };
+  openEventsCount = 2;
   vi.mocked(api.get).mockImplementation(async (path: string) => {
     if (path === "/plants") return [{ id: "p1", name: "Synthetic plant", description: "", widthUnits: 60, heightUnits: 30, scale: 1.5 }];
     if (path === "/machines/plant/p1") return [apiMachine("m1", "CNC-11"), apiMachine("m2", "PRS-21")];
+    if (path === "/dashboard/plants/p1/summary") return { plantId: "p1", openEventsCount };
     const match = path.match(/^\/machine-events\/machine\/(.+)$/);
     if (match) {
       const result = eventsByMachine[match[1]] ?? [];
@@ -140,6 +145,13 @@ describe("Alert centre", () => {
     renderAlerts();
     await screen.findByText("Temperature above limit");
     expect(screen.getByText(/Could not read the alerts of PRS-21/)).toBeInTheDocument();
+  });
+
+  it("shows the open count from the plant summary in the menu", async () => {
+    openEventsCount = 5;
+    renderAlerts();
+    await screen.findByText("Temperature above limit");
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent("Alerts5 open"));
   });
 
   it("says when there is nothing open", async () => {
