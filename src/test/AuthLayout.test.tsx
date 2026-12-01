@@ -26,6 +26,19 @@ describe("AuthLayout", () => {
     }
   });
 
+  it("offers full screen after the form, so the fields come first when tabbing", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+    try {
+      renderAuthRoutes("/");
+
+      const fullscreen = screen.getByRole("button", { name: "Enter full screen" });
+      const submit = screen.getByRole("button", { name: "Sign in" });
+      expect(submit.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      delete (document as { fullscreenEnabled?: boolean }).fullscreenEnabled;
+    }
+  });
+
   it("keeps the same showcase mounted when switching between sign-in and sign-up", () => {
     renderAuthRoutes("/");
     const showcase = screen.getByRole("region", { name: "About LabControl" });
